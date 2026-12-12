@@ -11,6 +11,7 @@ import HostGate from '@/components/HostGate';
 import { adminKey, post, rememberMe, store } from '@/lib/client';
 import { formatCents, parsePesosToCents } from '@/lib/money';
 import { readReceiptPhotos } from '@/lib/ocr';
+import { readReceiptPhotosAI } from '@/lib/ai-receipt';
 import { mergeReceipts } from '@/lib/ocr-parse';
 import { DEMO_ITEMS } from '@/lib/demo-ticket';
 import type { ReceiptItem } from '@/lib/types';
@@ -51,6 +52,8 @@ export default function NuevaCuenta() {
 
   const [photos, setPhotos] = useState<Array<{ url: string; items: number }>>([]);
   const galleryRef = useRef<HTMLInputElement>(null);
+  const handwritten = useRef(false);           // el siguiente lote de fotos se lee con IA (ticket escrito a mano)
+  const lastFiles = useRef<File[]>([]);        // para "Leer de nuevo con IA"
   const appendMode = useRef<'replace' | 'append'>('replace');
 
   /**
@@ -63,7 +66,16 @@ export default function NuevaCuenta() {
     if (files.length === 0) return;
     setError(null); setNote(null); setReading(true);
     try {
-      const r = await readReceiptPhotos(files, (pct, label) => setProgress({ pct, label }));
+      const onProg = (pct: number, label: string) => setProgress({ pct, label });
+      const useAI = handwritten.current;
+      handwritten.current = false;
+      lastFiles.current = mode === 'append' ? [...lastFiles.current, ...files] : files;
+      let viaAI = useAI;
+      let r = useAI ? await readReceiptPhotosAI(files, onProg) : await readReceiptPhotos(files, onProg);
+      // El OCR del celular no leyó nada (letra a mano, foto difícil): intentamos con IA sin que lo pidan
+      if (!useAI && r.items.length === 0) {
+        try { r = await readReceiptPhotosAI(files, onProg); viaAI = true; } catch { /* se queda el aviso normal */ }
+      }
       const thumbs = files.map((f, i) => ({ url: URL.createObjectURL(f), items: r.perPhoto[i] ?? 0 }));
       const base = mode === 'append' ? { items, totalCents: printedTotal } : { items: [], totalCents: null };
       const merged = mergeReceipts([base, { items: r.items, totalCents: r.totalCents }]);
@@ -77,7 +89,7 @@ export default function NuevaCuenta() {
         setRows(toRows(merged.items));
         const sum = merged.items.reduce((acc, i) => acc + i.lineTotalCents, 0);
         const ok = merged.totalCents !== null && merged.totalCents === sum;
-        setNote(`${ok ? 'Cuadra con el total del ticket.' : 'Leído en tu celular. Revisa los precios.'}${dups > 0 ? ` Quité ${dups} ${dups === 1 ? 'platillo repetido' : 'platillos repetidos'} entre fotos.` : ''}`);
+        setNote(`${ok ? 'Cuadra con el total del ticket.' : viaAI ? 'Leído con IA (letra a mano). Revisa los precios.' : 'Leído en tu celular. Revisa los precios.'}${dups > 0 ? ` Quité ${dups} ${dups === 1 ? 'platillo repetido' : 'platillos repetidos'} entre fotos.` : ''}`);
       }
     } catch (e) {
       setError((e as Error).message);
@@ -166,6 +178,9 @@ export default function NuevaCuenta() {
             <button className="btn secondary" disabled={reading} onClick={() => { appendMode.current = 'replace'; galleryRef.current?.click(); }}>
               <Icon name="share" /> {restaurant ? 'Subir foto o imagen del ticket' : 'Subir fotos de la galería'}
             </button>
+            <button className="btn secondary" disabled={reading} onClick={() => { appendMode.current = 'replace'; handwritten.current = true; fileRef.current?.click(); }}>
+              <Icon name="edit" /> ¿Ticket escrito a mano? Tómale foto
+            </button>
             {restaurant && <p className="small muted" style={{ margin: 0 }}>¿Estás en la computadora? Arrastra aquí la foto o la imagen escaneada del ticket (también puedes subir varias partes).</p>}
             {progress && (
               <div className="progress" aria-label={progress.label}><div style={{ width: `${progress.pct}%` }} /></div>
@@ -176,13 +191,19 @@ export default function NuevaCuenta() {
             </div>
           </div>
           <p className="small muted" style={{ marginTop: 14 }}><b>¿Ticket largo?</b> Tómalo en partes, de arriba hacia abajo, encimando un poquito cada foto. Yo junto todo y quito lo repetido.</p>
-          <div className="trust-row"><Icon name="lock" size={14} /> Las fotos se leen en tu celular; no se suben a ningún lado.</div>
+          <div className="trust-row"><Icon name="lock" size={14} /> Los tickets impresos se leen en tu celular. Los escritos a mano se leen con IA y la foto no se guarda.</div>
         </section>
       )}
 
       {step === 2 && (
         <>
           {note && <p className="success small rise" style={{ display: 'flex', gap: 8, alignItems: 'center' }}><Icon name="check" size={18} /> {note}</p>}
+          {lastFiles.current.length > 0 && (
+            <button className="btn ghost small" disabled={reading} style={{ margin: '0 auto' }}
+              onClick={() => { const f = lastFiles.current; handwritten.current = true; onPhotos(f as unknown as FileList, 'replace'); }}>
+              <Icon name="spark" size={16} /> {reading ? 'Leyendo…' : '¿No lo leyó bien? Leer de nuevo con IA (letra a mano)'}
+            </button>
+          )}
           {printedTotal !== null && printedTotal !== subtotal && (
             <p className="notice small">
               El ticket dice {formatCents(printedTotal)} y la suma de platillos da {formatCents(subtotal)}. Revisa si falta o sobra algo.
