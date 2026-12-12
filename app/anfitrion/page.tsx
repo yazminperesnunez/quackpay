@@ -3,6 +3,7 @@
 import Icon, { Avatar } from '@/components/Icon';
 import { announceHost, type HostSummary } from '@/lib/host-client';
 import VerifyPhoneCard from '@/components/VerifyPhoneCard';
+import VerifyClabeCard from '@/components/VerifyClabeCard';
 import HelpTip from '@/components/HelpTip';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -15,7 +16,7 @@ interface Host {
   id: string; name: string; phoneLast4: string; clabeLast4: string | null; accountHolder: string | null;
   pendingClabe?: { last4: string | null; appliesAt: string } | null;
   codiStatus: string | null; canReceive: boolean; kind: 'person' | 'restaurant'; slug: string | null; tablesCount: number;
-  phoneVerified?: boolean; email?: string | null; username?: string | null; usesPassword?: boolean;
+  phoneVerified?: boolean; verifiedVia?: 'phone' | 'clabe_qr' | null; email?: string | null; username?: string | null; usesPassword?: boolean;
 }
 interface MyBill { id: string; title: string; kind: string; mode?: string; table_label?: string | null; status: string; total_cents: number; created_at: string; adminToken: string }
 
@@ -275,7 +276,7 @@ export default function Anfitrion() {
         <button className="btn ghost small" onClick={logout}>Salir</button>
       </div>
       <div className="row" style={{ gap: 6, flexWrap: 'wrap', margin: '0 0 12px' }}>
-        <span className={`pill ${host.phoneVerified ? 'ok' : 'warn'}`}><Icon name={host.phoneVerified ? 'shield' : 'phone'} size={14} /> {host.phoneVerified ? 'Celular confirmado' : host.canReceive ? 'Celular por confirmar' : 'Celular sin confirmar'}</span>
+        <span className={`pill ${host.phoneVerified ? 'ok' : 'warn'}`}><Icon name={host.phoneVerified ? 'shield' : 'phone'} size={14} /> {isRestaurant ? (host.phoneVerified ? 'Cuenta verificada' : 'Cuenta por verificar') : host.phoneVerified ? 'Celular confirmado' : host.canReceive ? 'Celular por confirmar' : 'Celular sin confirmar'}</span>
         <span className={`pill ${host.codiStatus === 'ACTIVE' ? 'ok' : 'warn'}`}><Icon name="bank" size={14} /> {host.clabeLast4 ? `CLABE ···${host.clabeLast4} · ${host.codiStatus === 'ACTIVE' ? 'activa ante Banxico' : 'en validación'}` : host.canReceive ? 'Cuenta principal' : 'Falta tu CLABE'}</span>
       </div>
       {back && host.canReceive && (
@@ -307,7 +308,9 @@ export default function Anfitrion() {
           <Icon name="chevron" className="go" />
         </Link>
       )}
-      {!host.phoneVerified && !host.canReceive && <VerifyPhoneCard phoneLast4={host.phoneLast4} onVerified={refresh} restaurant={isRestaurant} />}
+      {!host.phoneVerified && !host.canReceive && (isRestaurant
+        ? <VerifyClabeCard onVerified={(c) => { setClabe(c); refresh(); }} />
+        : <VerifyPhoneCard phoneLast4={host.phoneLast4} onVerified={refresh} />)}
 
       {linkId && !linked && (
         <div className="card stack">
@@ -339,7 +342,7 @@ export default function Anfitrion() {
 
       <div className="card stack" style={!host.clabeLast4 && !host.canReceive ? { borderColor: 'var(--accent)', borderWidth: 2 } : undefined}>
         <h2>{!host.clabeLast4 && !host.canReceive ? 'Paso 3 de 3: tu CLABE para recibir' : 'Tu cuenta para recibir'}</h2>
-        {!host.phoneVerified && !host.clabeLast4 && <p className="small muted row" style={{ margin: 0, gap: 6 }}><Icon name="lock" size={15} /> Se desbloquea al verificar tu celular.</p>}
+        {!host.phoneVerified && !host.clabeLast4 && <p className="small muted row" style={{ margin: 0, gap: 6 }}><Icon name="lock" size={15} /> {isRestaurant ? 'Se desbloquea al pagar el centavo de verificación.' : 'Se desbloquea al verificar tu celular.'}</p>}
         {host.clabeLast4 ? (
           <>
             <p style={{ margin: 0 }}><strong>CLABE ···· {host.clabeLast4}</strong>{host.accountHolder ? ` · ${host.accountHolder}` : ''}</p>
@@ -407,7 +410,9 @@ export default function Anfitrion() {
         </>
       )}
 
-      {!host.phoneVerified && host.canReceive && <VerifyPhoneCard phoneLast4={host.phoneLast4} onVerified={refresh} restaurant={isRestaurant} optional />}
+      {!host.phoneVerified && host.canReceive && (isRestaurant
+        ? <VerifyClabeCard onVerified={(c) => { setClabe(c); refresh(); }} optional />
+        : <VerifyPhoneCard phoneLast4={host.phoneLast4} onVerified={refresh} optional />)}
 
       <details className="card">
         <summary style={{ cursor: 'pointer' }}><strong>Seguridad de tu cuenta</strong></summary>

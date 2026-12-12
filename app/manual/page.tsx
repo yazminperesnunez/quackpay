@@ -92,7 +92,7 @@ const SECTIONS: Section[] = [
     lead: 'Para quien recibe el dinero. Se crea en 3 pasos, una sola vez, y sirve para todas tus cuentas, rentas y mesas.',
     groups: [{ steps: [
       { t: 'Crea tu cuenta', d: <>Entra por <b>¿Tú recibes el dinero?</b> y toca <b>Soy nuevo</b>. Elige <b>Persona</b> o <b>Restaurante</b>, escribe tu nombre y celular, y crea un PIN de 6 dígitos.</> },
-      { t: 'Verifica tu celular', d: <>Toca <b>Mandar cobro de $0.01</b> y apruébalo en tu banco («QuackPay verificar celular»). Así nadie abre una cuenta con tu número.</> },
+      { t: 'Verifica tu celular (o tu cuenta, si eres restaurante)', d: <><b>Personas:</b> toca <b>Mandar cobro de $0.01</b> y apruébalo en tu banco («QuackPay verificar celular»). <b>Restaurantes:</b> escribe tu CLABE, te sale un QR de $0.01 y lo pagas con la app de ese mismo banco; si el centavo sale de esa cuenta, queda verificada. No necesitas el celular.</> },
       { t: 'Guarda tu CLABE', d: <>Los 18 dígitos de tu cuenta (en tu app del banco, como «CLABE interbancaria») y el nombre del titular. Toca <b>Guardar mi CLABE</b>.</> },
     ] }],
     extra: (
@@ -124,6 +124,7 @@ const PROBLEMS: [string, React.ReactNode][] = [
   ['Ya aprobé y la pantalla no cambia', <>Espera unos segundos y toca <b>Ya lo aprobé</b>.</>],
   ['La foto no leyó los platillos', 'Toma otra foto con más luz y el ticket derecho, o captúralos a mano.'],
   ['La suma no coincide con el ticket', 'Revisa si falta o sobra un platillo, o corrige un precio.'],
+  ['Restaurante: dice que pagué desde otra cuenta', <>El centavo tiene que pagarse desde la app del banco de la <b>misma CLABE</b> donde quieres recibir. Toca <b>Usar otra CLABE</b> o págalo desde la cuenta correcta.</>],
   ['No llega el cobro de $0.01', <>Toca <b>No me llegó: mandar otro</b> y revisa que tu banco tenga CoDi activo.</>],
   ['No puedo abrir una cuenta para cobrar', <>Te falta verificar tu celular o guardar tu CLABE: toca <b>Completar mi cuenta</b>.</>],
   ['Banxico rechazó mi CLABE', 'Revisa los 18 dígitos y que el nombre del titular sea igual al de tu banco.'],

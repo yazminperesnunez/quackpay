@@ -4,6 +4,7 @@ import { pey } from './pey';
 import { completeRestaurantIfCovered, recordPartialPayment, recordPayment } from './bills';
 import type { Transaction } from './pey/types';
 import { applyPhoneVerificationTx } from './phone-verify';
+import { applyClabeVerificationTx } from './clabe-verify';
 
 const toCents = (pesos: number | undefined) => Math.round((pesos ?? 0) * 100);
 
@@ -17,6 +18,8 @@ export async function applyTransaction(tx: Transaction): Promise<boolean> {
   const meta = tx.metadata?.externalMetadata ?? {}; // pey regresa todos los valores como string
   // Cobro de $0.01 para verificar el celular de un anfitrión (no es pago de ningun cobro)
   if (meta.kind === 'phone_verify') return applyPhoneVerificationTx(tx, meta);
+  // Centavo pagado por QR para verificar la cuenta de un restaurante
+  if (meta.kind === 'clabe_verify') return applyClabeVerificationTx(tx, meta);
   const participantId = meta.participantId;
   const billId = meta.billId;
   if (!participantId || !billId) {
