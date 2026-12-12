@@ -546,3 +546,12 @@ test('nota a mano: platillo sin precio se conserva en $0 si viene marcado', () =
   assert.equal(r.items[1].name, 'Tacos gobernador');
   assert.equal(r.items[1].lineTotalCents, 0);
 });
+
+test('lista pegada: cantidades, $, total y notas de cobro', async () => {
+  const { parsePastedList } = await import('../lib/paste-parse.ts');
+  const r = parsePastedList('Aguachile chiltepín 235\n- 2 Modelo caguama $220\nRefresco x2 70\nTacos gobernador $159.50\nEfectivo $500\nTotal: 744');
+  assert.deepEqual(r.items.map((i) => [i.name, i.quantity, i.lineTotalCents]), [
+    ['Aguachile chiltepín', 1, 23500], ['Modelo caguama', 2, 22000], ['Refresco', 2, 7000], ['Tacos gobernador', 1, 15950],
+  ]);
+  assert.equal(r.totalCents, 74400);
+});
