@@ -12,6 +12,7 @@ import { adminKey, post, rememberMe, store } from '@/lib/client';
 import { formatCents, parsePesosToCents } from '@/lib/money';
 import { readReceiptPhotos } from '@/lib/ocr';
 import { readReceiptPhotosAI } from '@/lib/ai-receipt';
+import { parsePastedList } from '@/lib/paste-parse';
 import { mergeReceipts } from '@/lib/ocr-parse';
 import { DEMO_ITEMS } from '@/lib/demo-ticket';
 import type { ReceiptItem } from '@/lib/types';
@@ -53,7 +54,9 @@ export default function NuevaCuenta() {
   const [photos, setPhotos] = useState<Array<{ url: string; items: number }>>([]);
   const galleryRef = useRef<HTMLInputElement>(null);
   const handwritten = useRef(false);           // el siguiente lote de fotos se lee con IA (ticket escrito a mano)
-  const lastFiles = useRef<File[]>([]);        // para "Leer de nuevo con IA"
+  const lastFiles = useRef<File[]>([]);
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [pasteText, setPasteText] = useState('');        // para "Leer de nuevo con IA"
   const appendMode = useRef<'replace' | 'append'>('replace');
 
   /**
@@ -98,6 +101,14 @@ export default function NuevaCuenta() {
       if (fileRef.current) fileRef.current.value = '';
       if (galleryRef.current) galleryRef.current.value = '';
     }
+  }
+
+  function applyPaste() {
+    const r = parsePastedList(pasteText);
+    if (r.items.length === 0) { setError('No encontré platillos. Escribe uno por renglón con su precio al final, p. ej. «Pacífico 45».'); return; }
+    setError(null); setRows(toRows(r.items)); setPrintedTotal(r.totalCents); setPasteOpen(false); setPasteText('');
+    const sum = r.items.reduce((a, i) => a + i.lineTotalCents, 0);
+    setNote(r.totalCents !== null && r.totalCents === sum ? 'Cuadra con el total.' : `Listo: ${r.items.length} platillos. Revisa los precios.`);
   }
 
   function useDemoTicket() {
@@ -191,7 +202,16 @@ export default function NuevaCuenta() {
             <div className="row" style={{ justifyContent: 'center', gap: 4 }}>
               <button className="btn ghost small" disabled={reading} onClick={() => setRows([{ name: '', quantity: 1, price: '' }])}><Icon name="edit" size={16} /> Capturar a mano</button>
               <button className="btn ghost small" disabled={reading} onClick={useDemoTicket}>Usar ticket de ejemplo</button>
+              <button className="btn ghost small" disabled={reading} onClick={() => setPasteOpen((v) => !v)}><Icon name="receipt" size={16} /> Pegar lista</button>
             </div>
+            {pasteOpen && (
+              <div className="card stack" style={{ textAlign: 'left' }}>
+                <label htmlFor="paste" className="small" style={{ fontWeight: 600 }}>Pega o escribe la lista: un platillo por renglón, precio al final</label>
+                <textarea id="paste" rows={7} value={pasteText} onChange={(e) => setPasteText(e.target.value)}
+                  placeholder={'Aguachile chiltepín 235\n2 Modelo caguama 220\nRefresco 35\nTotal 744'} style={{ width: '100%', fontSize: 16 }} />
+                <button className="btn" disabled={!pasteText.trim()} onClick={applyPaste}><Icon name="check" /> Usar esta lista</button>
+              </div>
+            )}
           </div>
           <p className="small muted" style={{ marginTop: 14 }}><b>¿Ticket largo?</b> Tómalo en partes, de arriba hacia abajo, encimando un poquito cada foto. Yo junto todo y quito lo repetido.</p>
           <div className="trust-row"><Icon name="lock" size={14} /> Los tickets impresos se leen en tu celular. Los escritos a mano se leen con IA y la foto no se guarda.</div>
