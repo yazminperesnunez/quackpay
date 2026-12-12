@@ -181,6 +181,7 @@ export default function NuevaCuenta() {
             <button className="btn secondary" disabled={reading} onClick={() => { appendMode.current = 'replace'; handwritten.current = true; fileRef.current?.click(); }}>
               <Icon name="edit" /> ¿Ticket escrito a mano? Tómale foto
             </button>
+            <p className="small muted" style={{ margin: 0 }}>Nota a mano: <b>una nota por foto</b>, completa y con luz (de arriba hasta el total).</p>
             {restaurant && <p className="small muted" style={{ margin: 0 }}>¿Estás en la computadora? Arrastra aquí la foto o la imagen escaneada del ticket (también puedes subir varias partes).</p>}
             {progress && (
               <div className="progress" aria-label={progress.label}><div style={{ width: `${progress.pct}%` }} /></div>
