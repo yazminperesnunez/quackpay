@@ -15,10 +15,14 @@ Notas típicas de mesero (tira angosta con dos columnas, platillo | precio):
 - El signo "$" escrito a mano parece un 8 o una S: "$45" son 45 pesos, no 845. Precios normales por pieza: de 20 a 400 pesos.
 - Corrige la ortografía de lo que se reconozca ("Pacfico" → "Pacífico", "Refrsco" → "Refresco", "Ulta" → "Ultra").
 - El total escrito al final ("$744") va en "total"; no lo cuentes como platillo.
-- Si en la foto se ven varias notas, lee SOLO la nota que se ve completa y más al frente (cada nota es una cuenta distinta). Lee los números con cuidado (1 y 7, 4 y 9, 5 y 6 se confunden a mano): si hay un total escrito, úsalo para comprobar que la suma cuadre.
+- Si en la foto se ven varias notas, lee SOLO la nota que se ve completa y más al frente (cada nota es una cuenta distinta).
+- Anotaciones de cobro NO son platillos: "Efectivo $500", "Tarjeta", "Pagó", "Feria $200" o "Cambio" (es el cambio que se le dio), "Propina", "Debe". Ignóralas.
+- Números sueltos fuera de la columna de precios (sumas a lápiz como "1129", "1355", folios) no son platillos ni el total, salvo que digan "Total".
+- Si un platillo NO tiene precio escrito (o solo tiene un "1", que es la cantidad), inclúyelo con "line_total": null y "missing_price": true para que el mesero ponga el precio.
+- "Caguama" / "cagüama" es una cerveza grande (p. ej. "Modelo caguama"). Lee los números con cuidado (1 y 7, 4 y 9, 5 y 6 se confunden a mano): si hay un total escrito, úsalo para comprobar que la suma cuadre.
 No incluyas subtotal, IVA, propina, descuentos ni el total como platillos.
 Responde SOLO con JSON, sin texto extra, con esta forma:
-{"items":[{"name":"string","quantity":1,"line_total":123.45}],"total":123.45}
+{"items":[{"name":"string","quantity":1,"line_total":123.45,"missing_price":false}],"total":123.45}
 "line_total" es el importe total de esa línea en pesos (cantidad x precio). "total" es el total impreso del ticket o null.`;
 
 const GATEWAY_URL = 'https://ai-gateway.vercel.sh/v1/chat/completions';
