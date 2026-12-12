@@ -31,38 +31,51 @@ const GATEWAY_MODEL = () => process.env.AI_GATEWAY_MODEL ?? 'anthropic/claude-so
 /** Token para Vercel AI Gateway: una API key si la configuraste, o el token OIDC que Vercel da a cada función (sin llaves). */
 const gatewayToken = (oidc?: string | null) => process.env.AI_GATEWAY_API_KEY || oidc || process.env.VERCEL_OIDC_TOKEN || undefined;
 
-export const aiReceiptEnabled = () => Boolean(env.anthropicKey || process.env.AI_GATEWAY_API_KEY || process.env.VERCEL);
+const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
+const GEMINI_MODEL = () => process.env.GEMINI_MODEL ?? 'gemini-flash-latest';
+
+export const aiReceiptEnabled = () => Boolean(process.env.GEMINI_API_KEY || env.anthropicKey || process.env.AI_GATEWAY_API_KEY || process.env.VERCEL);
+
+/** Llama a un endpoint compatible con OpenAI (Gemini o AI Gateway) con la foto y el prompt. null si falla. */
+async function readOpenAICompatible(url: string, token: string, model: string, imageBase64: string, mediaType: string, who: string) {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      model, max_tokens: 2000, temperature: 0,
+      messages: [{ role: 'user', content: [
+        { type: 'image_url', image_url: { url: `data:${mediaType};base64,${imageBase64}` } },
+        { type: 'text', text: PROMPT },
+      ] }],
+    }),
+    signal: AbortSignal.timeout(50_000),
+  });
+  if (!res.ok) {
+    console.warn(`${who}: no se pudo leer el ticket`, res.status, (await res.text().catch(() => '')).slice(0, 300));
+    return null;
+  }
+  const body = (await res.json()) as { choices?: Array<{ message?: { content?: string | Array<{ type: string; text?: string }> } }> };
+  const c = body.choices?.[0]?.message?.content;
+  const text = typeof c === 'string' ? c : (c ?? []).map((b) => b.text ?? '').join('\n');
+  return { ...parseReceiptJson(text), demo: false };
+}
 
 /**
  * Lectura con IA: para tickets escritos a mano (comandas) o fotos que el OCR del celular no pudo leer.
- * Usa Vercel AI Gateway (OIDC, sin llave) o, si existe, ANTHROPIC_API_KEY.
+ * Usa Gemini (GEMINI_API_KEY, capa gratuita), Vercel AI Gateway (OIDC) o ANTHROPIC_API_KEY, en ese orden.
  */
 export async function readReceipt(imageBase64: string, mediaType: string, oidc?: string | null): Promise<{ items: ReceiptItem[]; totalCents: number | null; demo: boolean }> {
+  // 1) Gemini (gratis, sin tarjeta) · 2) Vercel AI Gateway · 3) Anthropic
+  if (process.env.GEMINI_API_KEY) {
+    const r = await readOpenAICompatible(GEMINI_URL, process.env.GEMINI_API_KEY, GEMINI_MODEL(), imageBase64, mediaType, 'Gemini');
+    if (r) return r;
+  }
   const token = gatewayToken(oidc);
   if (token) {
-    const res = await fetch(GATEWAY_URL, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-      body: JSON.stringify({
-        model: GATEWAY_MODEL(),
-        max_tokens: 1500,
-        messages: [{ role: 'user', content: [
-          { type: 'image_url', image_url: { url: `data:${mediaType};base64,${imageBase64}` } },
-          { type: 'text', text: PROMPT },
-        ] }],
-      }),
-      signal: AbortSignal.timeout(50_000),
-    });
-    if (res.ok) {
-      const body = (await res.json()) as { choices?: Array<{ message?: { content?: string | Array<{ type: string; text?: string }> } }> };
-      const c = body.choices?.[0]?.message?.content;
-      const text = typeof c === 'string' ? c : (c ?? []).map((b) => b.text ?? '').join('\n');
-      return { ...parseReceiptJson(text), demo: false };
-    }
-    console.warn('AI Gateway: no se pudo leer el ticket', res.status, (await res.text().catch(() => '')).slice(0, 300));
-    if (!env.anthropicKey) throw new Error(`No se pudo leer el ticket con IA (${res.status}). Captura los platillos a mano.`);
+    const r = await readOpenAICompatible(GATEWAY_URL, token, GATEWAY_MODEL(), imageBase64, mediaType, 'AI Gateway');
+    if (r) return r;
   }
-  if (!env.anthropicKey) throw new Error('AI_DISABLED');
+  if (!env.anthropicKey) throw new Error('No se pudo leer el ticket con IA. Usa «Pegar lista» o captura los platillos a mano.');
   return readWithAnthropic(imageBase64, mediaType);
 }
 
