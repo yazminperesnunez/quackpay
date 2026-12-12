@@ -555,3 +555,8 @@ test('lista pegada: cantidades, $, total y notas de cobro', async () => {
   ]);
   assert.equal(r.totalCents, 74400);
 });
+
+test('respuesta de IA cortada: rescata los platillos completos', () => {
+  const r = parseReceiptJson('{"items":[{"name":"Modelo caguama","quantity":1,"line_total":110},{"name":"Pacífico","quantity":1,"line_total":45,},{"name":"Refres');
+  assert.deepEqual(r.items.map((i) => i.name), ['Modelo caguama', 'Pacífico']);
+});

@@ -21,8 +21,9 @@ Notas típicas de mesero (tira angosta con dos columnas, platillo | precio):
 - Si un platillo NO tiene precio escrito (o solo tiene un "1", que es la cantidad), inclúyelo con "line_total": null y "missing_price": true para que el mesero ponga el precio.
 - "Caguama" / "cagüama" es una cerveza grande (p. ej. "Modelo caguama"). Lee los números con cuidado (1 y 7, 4 y 9, 5 y 6 se confunden a mano): si hay un total escrito, úsalo para comprobar que la suma cuadre.
 No incluyas subtotal, IVA, propina, descuentos ni el total como platillos.
-Responde SOLO con JSON, sin texto extra, con esta forma:
-{"items":[{"name":"string","quantity":1,"line_total":123.45,"missing_price":false}],"total":123.45}
+Antes de decidir, clasifica cada renglón: ¿es un PLATILLO/BEBIDA con precio (va en items) o una ANOTACIÓN (nombre del cliente, mesa, folio, forma de pago, cambio, sumas, total)? Las anotaciones van en "ignored" con su motivo corto.
+Responde SOLO con JSON válido (sin texto extra, sin comentarios, sin comas finales), con esta forma:
+{"items":[{"name":"string","quantity":1,"line_total":123.45,"missing_price":false}],"total":123.45,"ignored":[{"text":"Efectivo $500","why":"pago"}]}
 "line_total" es el importe total de esa línea en pesos (cantidad x precio). "total" es el total impreso del ticket o null.`;
 
 const GATEWAY_URL = 'https://ai-gateway.vercel.sh/v1/chat/completions';
@@ -42,7 +43,10 @@ async function readOpenAICompatible(url: string, token: string, model: string, i
     method: 'POST',
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
     body: JSON.stringify({
-      model, max_tokens: 2000, temperature: 0,
+      model, max_tokens: 8000, temperature: 0,
+      // JSON puro y sin "pensar" de más: el razonamiento se come los tokens y corta la respuesta
+      response_format: { type: 'json_object' },
+      ...(who === 'Gemini' ? { reasoning_effort: process.env.GEMINI_REASONING ?? 'low' } : {}),
       messages: [{ role: 'user', content: [
         { type: 'image_url', image_url: { url: `data:${mediaType};base64,${imageBase64}` } },
         { type: 'text', text: PROMPT },
@@ -57,7 +61,12 @@ async function readOpenAICompatible(url: string, token: string, model: string, i
   const body = (await res.json()) as { choices?: Array<{ message?: { content?: string | Array<{ type: string; text?: string }> } }> };
   const c = body.choices?.[0]?.message?.content;
   const text = typeof c === 'string' ? c : (c ?? []).map((b) => b.text ?? '').join('\n');
-  return { ...parseReceiptJson(text), demo: false };
+  try {
+    return { ...parseReceiptJson(text), demo: false };
+  } catch (e) {
+    console.warn(`${who}: respuesta no legible`, text.slice(0, 600));
+    throw e;
+  }
 }
 
 /**
