@@ -43,6 +43,8 @@ export interface Host {
   codi_notified_at: string | null;
   username: string | null;
   password_hash: string | null;
+  verified_via?: 'phone' | 'clabe_qr' | null;
+  verified_clabe_hash?: string | null;
 }
 
 export interface PublicHost {
@@ -61,6 +63,7 @@ export interface PublicHost {
   email: string | null;      // correo de avisos (solo lo ve el propio anfitrión)
   username: string | null;   // restaurantes: entran con usuario y contraseña
   usesPassword: boolean;     // true: las confirmaciones piden contraseña (no PIN)
+  verifiedVia: 'phone' | 'clabe_qr' | null; // cómo se verificó: cobro al celular o centavo por QR (restaurantes)
 }
 
 const secure = () => env.appUrl.startsWith('https://');
@@ -77,6 +80,7 @@ export function toPublic(h: Host): PublicHost {
     email: h.email ?? null,
     username: h.username ?? null,
     usesPassword: Boolean(h.password_hash),
+    verifiedVia: h.verified_via ?? (h.phone_verified_at ? 'phone' : null),
   };
 }
 
@@ -291,7 +295,7 @@ export async function logoutHost(req: Request): Promise<string> {
 }
 
 /** HMAC de la CLABE para reconocerla sin guardarla en claro. */
-const clabeHash = (clabe: string) => createHmac('sha256', `clabe:${env.peyApiKey}`).update(clabe).digest('base64url');
+export const clabeHash = (clabe: string) => createHmac('sha256', `clabe:${env.peyApiKey}`).update(clabe).digest('base64url');
 
 /**
  * Registra la CLABE en pey solo si nunca se había registrado. Si ya existe (otra cuenta o un intento anterior),
@@ -320,12 +324,18 @@ export const CLABE_CHANGE_DELAY_MS = 24 * 60 * 60 * 1000;
  *   las demás sesiones y se muestra un aviso en la cuenta para cancelarlo si no fue el dueño.
  */
 export async function saveHostClabe(req: Request, host: Host, input: { clabe: string; holder: string; pin: string }): Promise<Host> {
-  if (!host.phone_verified_at) throw new HttpError(403, 'Primero verifica tu celular con el cobro CoDi de $0.01. Así sabemos que la cuenta es tuya.');
+  if (!host.phone_verified_at) throw new HttpError(403, host.kind === 'restaurant'
+    ? 'Primero verifica tu cuenta pagando el centavo con el QR. Así sabemos que la cuenta es tuya.'
+    : 'Primero verifica tu celular con el cobro CoDi de $0.01. Así sabemos que la cuenta es tuya.');
   await confirmPin(req, host, input.pin);
   const clabe = input.clabe.replace(/\D/g, '');
   const holder = input.holder.trim().slice(0, 80);
   if (!isValidClabe(clabe)) throw new HttpError(400, 'La CLABE no es válida. Revisa los 18 dígitos.');
   if (!holder) throw new HttpError(400, 'Escribe el nombre del titular de la cuenta.');
+  // Restaurante verificado con el centavo por QR: solo puede guardar la CLABE desde la que pagó.
+  if (host.kind === 'restaurant' && host.verified_via === 'clabe_qr' && host.verified_clabe_hash && clabeHash(clabe) !== host.verified_clabe_hash) {
+    throw new HttpError(400, 'Esa no es la CLABE que verificaste con el centavo. Escribe la misma cuenta desde la que pagaste el QR, o verifica la nueva.');
+  }
   // Restaurante con RFC de persona moral (12) → cuenta de empresa; si no, persona física.
   const business = host.kind === 'restaurant' && host.tax_id?.length === 12;
   // (El POST de pey no acepta RFC en la spec actual: solo se guarda en nuestra base.)

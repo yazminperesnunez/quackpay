@@ -23,7 +23,7 @@ export default function HostBanner() {
     return (
       <div className="host-strip warn">
         <Avatar name={host.name} size={30} />
-        <span className="small">Entraste como <b>{host.name.split(' ')[0]}</b>, pero falta {host.phoneVerified === false ? 'verificar tu celular y ' : ''}guardar tu CLABE.</span>
+        <span className="small">Entraste como <b>{host.name.split(' ')[0]}</b>, pero falta {host.phoneVerified === false ? (host.kind === 'restaurant' ? 'verificar tu cuenta y ' : 'verificar tu celular y ') : ''}guardar tu CLABE.</span>
         <Link href="/anfitrion" className="small">Completar</Link>
       </div>
     );

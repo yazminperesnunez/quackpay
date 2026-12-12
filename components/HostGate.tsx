@@ -27,7 +27,7 @@ export default function HostGate({ back, children }: { back: string; children?: 
       ) : (
         <>
           <h2 style={{ margin: 0 }}>Te falta un paso, {host.name.split(' ')[0]}</h2>
-          <p className="muted" style={{ margin: 0 }}>{host.phoneVerified === false ? 'Verifica tu celular y guarda tu CLABE' : 'Guarda tu CLABE'} para que el dinero te llegue directo.</p>
+          <p className="muted" style={{ margin: 0 }}>{host.phoneVerified === false ? (host.kind === 'restaurant' ? 'Verifica tu cuenta y guarda tu CLABE' : 'Verifica tu celular y guarda tu CLABE') : 'Guarda tu CLABE'} para que el dinero te llegue directo.</p>
           <Link href={next} className="btn">Completar mi cuenta <Icon name="arrow" /></Link>
         </>
       )}

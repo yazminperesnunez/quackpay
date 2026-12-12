@@ -55,7 +55,7 @@ export default function HostChip() {
             </span>
           </div>
           <div className="stack" style={{ gap: 6, marginBottom: 12 }}>
-            <span className={`pill ${host.phoneVerified ? 'ok' : 'warn'}`}><Icon name={host.phoneVerified ? 'shield' : 'phone'} size={14} /> {host.phoneVerified ? 'Celular verificado' : 'Celular sin verificar'}</span>
+            <span className={`pill ${host.phoneVerified ? 'ok' : 'warn'}`}><Icon name={host.phoneVerified ? 'shield' : 'phone'} size={14} /> {host.kind === 'restaurant' ? (host.phoneVerified ? 'Cuenta verificada' : 'Cuenta sin verificar') : host.phoneVerified ? 'Celular verificado' : 'Celular sin verificar'}</span>
             <span className={`pill ${host.codiStatus === 'ACTIVE' || (host.canReceive && !host.clabeLast4) ? 'ok' : 'warn'}`}>
               <Icon name="bank" size={14} /> {host.clabeLast4 ? `CLABE ···${host.clabeLast4} · ${CODI[host.codiStatus ?? ''] ?? 'Registrada'}` : host.canReceive ? 'Cuenta principal' : 'Falta tu CLABE'}
             </span>
