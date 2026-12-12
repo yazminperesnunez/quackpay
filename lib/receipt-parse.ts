@@ -4,13 +4,23 @@ import type { ReceiptItem } from './types';
  * Convierte la respuesta del modelo (JSON, a veces envuelto en ```json) en platillos limpios.
  * Acepta precios en pesos (number o string "$1,250.00") y descarta líneas inválidas.
  */
-export function parseReceiptJson(text: string): { items: ReceiptItem[]; totalCents: number | null } {
+export function parseReceiptJson(text: string): { items: ReceiptItem[]; totalCents: number | null; ignored?: string[] } {
+  type Raw = { name?: unknown; quantity?: unknown; line_total?: unknown; missing_price?: unknown };
+  let data: { items?: Raw[]; total?: unknown; ignored?: unknown };
   const match = text.match(/\{[\s\S]*\}/);
-  if (!match) throw new Error('La respuesta no trae JSON');
-  const data = JSON.parse(match[0]) as {
-    items?: Array<{ name?: unknown; quantity?: unknown; line_total?: unknown; missing_price?: unknown }>;
-    total?: unknown;
-  };
+  try {
+    if (!match) throw new Error('sin JSON');
+    data = JSON.parse(match[0]);
+  } catch {
+    // Respuesta cortada o con comas de más: rescatamos cada platillo completo {"name":...} que sí venga bien
+    const items: Raw[] = [];
+    for (const m of text.matchAll(/\{[^{}]*"name"[^{}]*\}/g)) {
+      try { items.push(JSON.parse(m[0].replace(/,\s*}/g, '}'))); } catch { /* renglón roto: se omite */ }
+    }
+    if (items.length === 0) throw new Error('La respuesta no trae JSON');
+    const t = text.match(/"total"\s*:\s*"?\$?([\d.,]+)/);
+    data = { items, total: t ? t[1] : null };
+  }
 
   const toCents = (v: unknown): number | null => {
     const n = typeof v === 'number' ? v : typeof v === 'string' ? Number(v.replace(/[$,\s]/g, '')) : NaN;
@@ -30,5 +40,8 @@ export function parseReceiptJson(text: string): { items: ReceiptItem[]; totalCen
     if (!name || cents === null || cents === 0) continue;
     items.push({ name, quantity: Number.isInteger(qty) && qty > 0 ? qty : 1, lineTotalCents: cents });
   }
-  return { items, totalCents: toCents(data.total) };
+  const ignored = Array.isArray(data.ignored)
+    ? data.ignored.map((g) => (typeof g === 'string' ? g : typeof g === 'object' && g && 'text' in g ? String((g as { text: unknown }).text) : '')).filter(Boolean).slice(0, 8)
+    : undefined;
+  return { items, totalCents: toCents(data.total), ...(ignored?.length ? { ignored } : {}) };
 }

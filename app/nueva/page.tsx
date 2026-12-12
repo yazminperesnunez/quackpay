@@ -74,7 +74,8 @@ export default function NuevaCuenta() {
       handwritten.current = false;
       lastFiles.current = mode === 'append' ? [...lastFiles.current, ...files] : files;
       let viaAI = useAI;
-      let r = useAI ? await readReceiptPhotosAI(files, onProg) : await readReceiptPhotos(files, onProg);
+      let r: { items: ReceiptItem[]; totalCents: number | null; duplicatesRemoved: number; perPhoto: number[]; ignored?: string[] } =
+        useAI ? await readReceiptPhotosAI(files, onProg) : await readReceiptPhotos(files, onProg);
       // El OCR del celular no leyó nada (letra a mano, foto difícil): intentamos con IA sin que lo pidan
       if (!useAI && r.items.length === 0) {
         try { r = await readReceiptPhotosAI(files, onProg); viaAI = true; } catch { /* se queda el aviso normal */ }
@@ -92,7 +93,7 @@ export default function NuevaCuenta() {
         setRows(toRows(merged.items));
         const sum = merged.items.reduce((acc, i) => acc + i.lineTotalCents, 0);
         const ok = merged.totalCents !== null && merged.totalCents === sum;
-        setNote(`${ok ? 'Cuadra con el total del ticket.' : viaAI ? 'Leído con IA (letra a mano). Revisa los precios.' : 'Leído en tu celular. Revisa los precios.'}${dups > 0 ? ` Quité ${dups} ${dups === 1 ? 'platillo repetido' : 'platillos repetidos'} entre fotos.` : ''}${merged.items.some((i) => i.lineTotalCents === 0) ? ` Falta el precio de ${merged.items.filter((i) => i.lineTotalCents === 0).length} platillo(s): escríbelo.` : ''}`);
+        setNote(`${ok ? 'Cuadra con el total del ticket.' : viaAI ? 'Leído con IA (letra a mano). Revisa los precios.' : 'Leído en tu celular. Revisa los precios.'}${dups > 0 ? ` Quité ${dups} ${dups === 1 ? 'platillo repetido' : 'platillos repetidos'} entre fotos.` : ''}${r.ignored?.length ? ` No conté como platillo: ${r.ignored.join(', ')}.` : ''}${merged.items.some((i) => i.lineTotalCents === 0) ? ` Falta el precio de ${merged.items.filter((i) => i.lineTotalCents === 0).length} platillo(s): escríbelo.` : ''}`);
       }
     } catch (e) {
       setError((e as Error).message);
