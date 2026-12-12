@@ -48,7 +48,7 @@ export default function NuevaCuenta() {
   const [printedTotal, setPrintedTotal] = useState<number | null>(null);
 
   const toRows = (items: ReceiptItem[]) =>
-    items.map((i) => ({ name: i.name, quantity: i.quantity, price: (i.lineTotalCents / 100).toFixed(2) }));
+    items.map((i) => ({ name: i.name, quantity: i.quantity, price: i.lineTotalCents > 0 ? (i.lineTotalCents / 100).toFixed(2) : '' }));
 
   const [photos, setPhotos] = useState<Array<{ url: string; items: number }>>([]);
   const galleryRef = useRef<HTMLInputElement>(null);
@@ -89,7 +89,7 @@ export default function NuevaCuenta() {
         setRows(toRows(merged.items));
         const sum = merged.items.reduce((acc, i) => acc + i.lineTotalCents, 0);
         const ok = merged.totalCents !== null && merged.totalCents === sum;
-        setNote(`${ok ? 'Cuadra con el total del ticket.' : viaAI ? 'Leído con IA (letra a mano). Revisa los precios.' : 'Leído en tu celular. Revisa los precios.'}${dups > 0 ? ` Quité ${dups} ${dups === 1 ? 'platillo repetido' : 'platillos repetidos'} entre fotos.` : ''}`);
+        setNote(`${ok ? 'Cuadra con el total del ticket.' : viaAI ? 'Leído con IA (letra a mano). Revisa los precios.' : 'Leído en tu celular. Revisa los precios.'}${dups > 0 ? ` Quité ${dups} ${dups === 1 ? 'platillo repetido' : 'platillos repetidos'} entre fotos.` : ''}${merged.items.some((i) => i.lineTotalCents === 0) ? ` Falta el precio de ${merged.items.filter((i) => i.lineTotalCents === 0).length} platillo(s): escríbelo.` : ''}`);
       }
     } catch (e) {
       setError((e as Error).message);
@@ -112,7 +112,9 @@ export default function NuevaCuenta() {
   const tipCents = Math.round((subtotal * tip) / 100);
   const total = subtotal + tipCents;
   // Qué falta para poder crear (en vez de un botón gris sin explicación).
+  const noPrice = rows.filter((r) => r.name.trim() && !(parsePesosToCents(r.price) ?? 0)).length;
   const missing = items.length === 0 ? 'Agrega al menos un platillo con precio.'
+    : noPrice > 0 ? `Falta el precio de ${noPrice} platillo${noPrice === 1 ? '' : 's'} (o bórralo).`
     : restaurant ? (!table.trim() ? 'Escribe el número de mesa.' : null)
     : (!name.trim() ? 'Escribe tu nombre para crear la cuenta.' : null);
 

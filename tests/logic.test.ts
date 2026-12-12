@@ -539,3 +539,10 @@ test('restaurantes: contraseña fuerte con scrypt y usuario válido', () => {
   assert.equal(isValidUsername('con espacio'), false);
   assert.equal(isValidUsername('.empieza'), false);
 });
+
+test('nota a mano: platillo sin precio se conserva en $0 si viene marcado', () => {
+  const r = parseReceiptJson('{"items":[{"name":"Refresco","quantity":1,"line_total":35},{"name":"Tacos gobernador","quantity":1,"line_total":null,"missing_price":true},{"name":"Cortesía","line_total":0}],"total":null}');
+  assert.equal(r.items.length, 2);
+  assert.equal(r.items[1].name, 'Tacos gobernador');
+  assert.equal(r.items[1].lineTotalCents, 0);
+});

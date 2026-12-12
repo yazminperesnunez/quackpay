@@ -8,7 +8,7 @@ export function parseReceiptJson(text: string): { items: ReceiptItem[]; totalCen
   const match = text.match(/\{[\s\S]*\}/);
   if (!match) throw new Error('La respuesta no trae JSON');
   const data = JSON.parse(match[0]) as {
-    items?: Array<{ name?: unknown; quantity?: unknown; line_total?: unknown }>;
+    items?: Array<{ name?: unknown; quantity?: unknown; line_total?: unknown; missing_price?: unknown }>;
     total?: unknown;
   };
 
@@ -22,6 +22,11 @@ export function parseReceiptJson(text: string): { items: ReceiptItem[]; totalCen
     const name = typeof raw.name === 'string' ? raw.name.trim().slice(0, 80) : '';
     const cents = toCents(raw.line_total);
     const qty = Number(raw.quantity);
+    // Nota a mano sin precio: se conserva en $0 para que lo capturen (el cobro ignora líneas en $0 hasta que tengan precio)
+    if (name && raw.missing_price === true && (cents === null || cents === 0)) {
+      items.push({ name, quantity: Number.isInteger(qty) && qty > 0 ? qty : 1, lineTotalCents: 0 });
+      continue;
+    }
     if (!name || cents === null || cents === 0) continue;
     items.push({ name, quantity: Number.isInteger(qty) && qty > 0 ? qty : 1, lineTotalCents: cents });
   }
