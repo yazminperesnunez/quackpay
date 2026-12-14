@@ -74,7 +74,7 @@ const SECTIONS: Section[] = [
   },
   {
     id: 'restaurante', icon: 'store', tone: 'mint', title: 'Modo restaurante',
-    lead: 'Cada mesa tiene un QR fijo. Los comensales pagan su parte con CoDi directo a la cuenta del restaurante, sin terminal y sin comisión por transacción.',
+    lead: 'Cada mesa tiene un QR fijo. Los comensales pagan su parte con CoDi directo a la cuenta del restaurante, sin terminal y sin comisión por transacción. ¿Primera vez? Mira el video de 1 minuto en quackpay.vercel.app/restaurantes.',
     groups: [
       { label: 'Preparar el restaurante (una vez)', steps: [
         { t: 'Crea tu cuenta como restaurante', d: <>Toca <b>Tengo un restaurante</b> y elige <b>Restaurante</b>: nombre, número de mesas y RFC si quieres.</> },

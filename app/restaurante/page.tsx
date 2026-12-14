@@ -77,6 +77,7 @@ export default function Restaurante() {
         <h1>Panel del restaurante</h1>
         <p className="muted">Entra con el celular y PIN de tu restaurante para ver tus mesas.</p>
         <Link className="btn" href="/anfitrion?tipo=restaurante&volver=/restaurante">Entrar como restaurante <Icon name="arrow" /></Link>
+        <p style={{ marginTop: 12 }}><Link className="muted small" href="/restaurantes">¿Aún no lo usas? Mira cómo funciona (video de 1 minuto)</Link></p>
       </main>
     );
   }

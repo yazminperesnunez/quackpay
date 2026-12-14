@@ -8,6 +8,8 @@ También sirve para **cobrar la renta a los roomies**: cada quien paga su parte 
 
 ---
 
+> **Video para restaurantes (1 min):** https://quackpay.vercel.app/restaurantes
+
 ## Cómo funciona
 
 ```
