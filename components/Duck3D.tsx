@@ -5,10 +5,13 @@ import { DuckMark } from './Logo';
 
 /**
  * Pato 3D de QuackPay: guía la experiencia y reacciona a lo que pasa.
- *  - idle:      flota, parpadea y voltea hacia donde tocas o mueves el mouse
- *  - waiting:   esperando al banco, ladea la cabeza de un lado a otro
- *  - happy:     brinquito (algo salió bien)
- *  - celebrate: salto con giro y lluvia de monedas (pago confirmado)
+ *  - idle:      flota y respira, parpadea, te sigue con los ojos y de vez en cuando hace algo solo
+ *               (mira alrededor, se acicala, mueve la cola, da un brinquito)
+ *  - waiting:   esperando al banco: ladea la cabeza y chapotea con las patas
+ *  - happy:     brinquito con cuac (algo salió bien)
+ *  - celebrate: salto con vuelta, aleteo, ojos felices y lluvia de monedas (pago confirmado)
+ * Interacción: tócalo y reacciona (cuac, brinco, giro, aleteo… cada vez algo distinto; muchas veces seguidas
+ * y se marea), arrástralo de lado para girarlo y se acomoda solo. Todo con resortes, sin saltos bruscos.
  * Hecho con formas simples (esferas, conos) y material "toon". Three.js se carga del CDN solo en el navegador;
  * si no hay WebGL o falla la carga, se queda el logo plano. Respeta "reducir movimiento".
  */
@@ -27,6 +30,8 @@ export default function Duck3D({ mood = 'idle', size = 220, onTap, className }: 
   const host = useRef<HTMLDivElement>(null);
   const moodRef = useRef<DuckMood>(mood);
   const kick = useRef<number>(0); // momento en que empezó la última reacción
+  const onTapRef = useRef(onTap); // sin recrear la escena cada vez que cambia la función
+  onTapRef.current = onTap;
   const [ready, setReady] = useState(false);
 
   useEffect(() => { moodRef.current = mood; kick.current = performance.now(); }, [mood]);
@@ -131,6 +136,21 @@ export default function Duck3D({ mood = 'idle', size = 220, onTap, className }: 
       shadow.rotation.x = -Math.PI / 2; shadow.position.y = -1.05;
       scene.add(shadow);
 
+      // Patitas (chapotean al esperar)
+      const footGeo = new THREE.SphereGeometry(1, 24, 12);
+      const feet = [0.38, -0.38].map((z) => { const f = new THREE.Mesh(footGeo, orange); f.scale.set(0.32, 0.07, 0.2); f.position.set(0.15, -0.95, z); duck.add(f); return f; });
+      // Chapitas (salen al tocarlo)
+      const blushMat = new THREE.MeshBasicMaterial({ color: '#FF8FA3', transparent: true, opacity: 0 });
+      for (const z of [0.5, -0.5]) { const b = new THREE.Mesh(sphere, blushMat); b.scale.set(0.11, 0.07, 0.04); b.position.set(0.42, -0.1, z); head.add(b); }
+      // Onda en el agua al caer de un salto
+      const ringMat = new THREE.MeshBasicMaterial({ color: '#7FA2FF', transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.0, 48), ringMat);
+      ring.rotation.x = -Math.PI / 2; ring.position.y = -1.04; scene.add(ring);
+      let ringT = -1;
+      // Estrellitas de mareo
+      const starMat = toon('#FFD54A');
+      const stars = Array.from({ length: 3 }, () => { const st = new THREE.Mesh(new THREE.OctahedronGeometry(0.09), starMat); st.visible = false; head.add(st); return st; });
+
       // Monedas para celebrar
       const coinGeo = new THREE.CylinderGeometry(0.16, 0.16, 0.04, 32);
       const coinMat = toon('#FFC933');
@@ -147,23 +167,59 @@ export default function Duck3D({ mood = 'idle', size = 220, onTap, className }: 
       };
 
       duck.rotation.y = -0.55; // tres cuartos, mirando a la derecha
+      // Resorte amortiguado: todo se mueve suave hacia su objetivo
+      const spring = (st: { x: number; v: number }, target: number, k: number, damp: number, dt: number) => {
+        st.v += (target - st.x) * k * dt; st.v *= Math.exp(-damp * dt); st.x += st.v * dt; return st.x;
+      };
+      const S = { yaw: { x: 0, v: 0 }, hx: { x: 0, v: 0 }, hy: { x: 0, v: 0 }, hz: { x: 0, v: 0 }, px: { x: 0, v: 0 }, py: { x: 0, v: 0 } };
+
       const look = { x: 0, y: 0 };
+      let near = 0; // 0..1: qué tan cerca anda el puntero
       const onMove = (e: PointerEvent) => {
         const r = el.getBoundingClientRect();
-        look.x = Math.max(-1, Math.min(1, (e.clientX - (r.left + r.width / 2)) / (window.innerWidth / 2)));
-        look.y = Math.max(-1, Math.min(1, (e.clientY - (r.top + r.height / 2)) / (window.innerHeight / 2)));
+        const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+        look.x = Math.max(-1, Math.min(1, (e.clientX - cx) / (window.innerWidth / 2)));
+        look.y = Math.max(-1, Math.min(1, (e.clientY - cy) / (window.innerHeight / 2)));
+        near = Math.max(0, 1 - Math.hypot(e.clientX - cx, e.clientY - cy) / (r.width * 0.9));
+        if (drag) { const dx = e.clientX - drag.x; drag.x = e.clientX; dragYaw += dx * 0.012; dragVel = dx * 0.012 / Math.max(0.016, (performance.now() - drag.t) / 1000); drag.t = performance.now(); if (Math.abs(e.clientX - drag.x0) > 6) drag.moved = true; }
       };
       window.addEventListener('pointermove', onMove, { passive: true });
 
-      let squash = 0;
-      const onDown = () => { squash = 1; onTap?.(); };
+      // Reacciones al tocar: cada toque, una distinta
+      type Act = 'quack' | 'hop' | 'spin' | 'flap' | 'shake' | 'dizzy' | 'preen' | 'look' | 'wag' | 'none';
+      let act: Act = 'none'; let actT = 0; let actDur = 0; let actDir = 1;
+      const start = (a: Act, dur: number) => { act = a; actT = 0; actDur = dur; actDir = Math.random() < 0.5 ? -1 : 1; };
+      const TAPS: Act[] = ['quack', 'hop', 'spin', 'flap', 'shake'];
+      let tapIdx = 0; let taps: number[] = []; let blush = 0; let squash = 0;
+      let drag: { x: number; x0: number; t: number; moved: boolean } | null = null;
+      let dragYaw = 0; let dragVel = 0;
+      const onDown = (e: PointerEvent) => {
+        drag = { x: e.clientX, x0: e.clientX, t: performance.now(), moved: false };
+        try { renderer.domElement.setPointerCapture(e.pointerId); } catch { /* sin captura */ }
+      };
+      const onUp = () => {
+        if (!drag) return; // el toque empezó fuera del pato
+        const wasDrag = drag.moved; drag = null;
+        if (wasDrag) return; // fue un arrastre, no un toque
+        const now = performance.now();
+        taps = taps.filter((x) => now - x < 2500); taps.push(now);
+        squash = 1; blush = 1;
+        if (taps.length >= 6) { start('dizzy', 2.4); taps = []; }
+        else { start(TAPS[tapIdx % TAPS.length], TAPS[tapIdx % TAPS.length] === 'spin' ? 1.0 : 0.8); tapIdx++; }
+        onTapRef.current?.();
+      };
       renderer.domElement.addEventListener('pointerdown', onDown);
+      window.addEventListener('pointerup', onUp);
+      renderer.domElement.style.touchAction = 'pan-y'; // arrastrar de lado gira, el scroll vertical sigue
+      renderer.domElement.style.cursor = 'grab';
 
       let visible = true;
       const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; });
       io.observe(el);
 
       let raf = 0; let last = performance.now(); let nextBlink = last + 2500; let lastMood: DuckMood | null = null;
+      let nextIdle = last + 3500; let airborne = false;
+      const IDLE: Act[] = ['look', 'preen', 'wag', 'hop', 'look', 'flap'];
       const loop = (now: number) => {
         raf = requestAnimationFrame(loop);
         if (!visible) { last = now; return; }
@@ -171,33 +227,95 @@ export default function Duck3D({ mood = 'idle', size = 220, onTap, className }: 
         const t = now / 1000;
         const m = moodRef.current;
         const since = (now - kick.current) / 1000;
-        if (m !== lastMood) { if (m === 'celebrate') burst(); lastMood = m; }
+        if (m !== lastMood) { if (m === 'celebrate') { burst(); start('flap', 1.6); } lastMood = m; }
 
-        // Flotar
+        // Acción en curso (0..1)
+        if (act !== 'none') { actT += dt; if (actT >= actDur) act = 'none'; }
+        const k = act !== 'none' ? actT / actDur : 0;
+        const bell = Math.sin(k * Math.PI);
+        // Ocurrencias propias cuando nadie lo toca
+        if (m === 'idle' && act === 'none' && now > nextIdle && !drag) {
+          start(IDLE[Math.floor(Math.random() * IDLE.length)], 1.4); nextIdle = now + 4500 + Math.random() * 4000;
+        }
+
+        // Altura: flota + respira; brincos
         let y = Math.sin(t * 2) * 0.06;
-        let spin = 0; let tilt = 0;
+        let spin = 0; let roll = 0;
         if (m === 'happy' && since < 0.8) y += Math.sin((since / 0.8) * Math.PI) * 0.45;
-        if (m === 'celebrate' && since < 1.1) { const k = since / 1.1; y += Math.sin(k * Math.PI) * 0.9; spin = k * Math.PI * 2; }
-        if (m === 'waiting') tilt = Math.sin(t * 1.6) * 0.28;
+        if (m === 'celebrate' && since < 1.1) { const c = since / 1.1; y += Math.sin(c * Math.PI) * 0.9; spin = c * Math.PI * 2; }
+        if (act === 'hop') y += bell * 0.5;
+        if (act === 'quack') y += bell * 0.12;
+        if (act === 'spin') { y += bell * 0.35; spin += actDir * k * Math.PI * 2; }
+        if (act === 'shake') roll = Math.sin(actT * 40) * 0.12 * (1 - k);
+        if (act === 'dizzy') roll = Math.sin(actT * 5) * 0.18 * (1 - k * 0.5);
+        const up = y > 0.12;
+        if (airborne && !up) { ringT = 0; } airborne = up;
         duck.position.y = reduce ? 0 : y;
-        duck.rotation.y = -0.55 + spin + (reduce ? 0 : look.x * 0.35);
 
-        // Cabeza: sigue la mirada, o ladea esperando
-        head.rotation.z = (m === 'waiting' ? 0.1 : 0) - look.y * 0.18;
-        head.rotation.x = tilt;
-        head.rotation.y = look.x * 0.25;
-        // Alas: aletean al celebrar
-        const flap = m === 'celebrate' && since < 1.6 ? Math.sin(t * 28) * 0.5 : Math.sin(t * 2) * 0.05;
+        // Giro: arrastre con inercia que regresa solo + seguir al puntero
+        if (!drag) { dragYaw += dragVel * dt; dragVel *= Math.exp(-4 * dt); dragYaw *= Math.exp(-2.2 * dt); }
+        const yaw = spring(S.yaw, look.x * 0.35 + dragYaw, 60, 9, dt);
+        duck.rotation.y = -0.55 + spin + (reduce ? 0 : yaw);
+        duck.rotation.z = roll;
+        // Respirar
+        const breath = 1 + Math.sin(t * 2.4) * 0.015;
+
+        // Cabeza: sigue la mirada, ladea al esperar, se agacha al acicalarse, mira alrededor
+        let tx = -look.y * 0.18 + (m === 'waiting' ? 0.1 : 0), ty = look.x * 0.25, tz = 0;
+        if (m === 'waiting') tz = Math.sin(t * 1.6) * 0.28;
+        if (act === 'look') { ty = Math.sin(k * Math.PI * 2) * 0.7; tx = 0.05; }
+        if (act === 'preen') { tx = -0.55 * bell; ty = -0.9 * bell; }
+        if (act === 'quack') tx += bell * 0.25;
+        if (act === 'dizzy') { ty = Math.sin(actT * 6) * 0.35; tz = Math.cos(actT * 6) * 0.25; }
+        if (near > 0.2 && act === 'none' && m === 'idle') tx += near * 0.12; // se asoma cuando te acercas
+        head.rotation.z = spring(S.hx, tx, 90, 11, dt);
+        head.rotation.y = spring(S.hy, ty, 90, 11, dt);
+        head.rotation.x = spring(S.hz, tz, 90, 11, dt);
+        // Pico: se abre al hacer cuac
+        const open = act === 'quack' ? Math.abs(Math.sin(k * Math.PI * 3)) : (m === 'celebrate' && since < 1.2 ? 0.6 : 0);
+        beakBot.rotation.z = -open * 0.45; beakBot.position.y = -0.16 - open * 0.05;
+
+        // Alas: aletean al celebrar o al tocarlo
+        let flap = Math.sin(t * 2) * 0.05;
+        if ((m === 'celebrate' && since < 1.6) || act === 'flap') flap = Math.sin(t * 28) * 0.55 * (act === 'flap' ? 1 - k * 0.4 : 1);
+        if (act === 'hop' || act === 'spin') flap = Math.sin(t * 22) * 0.35 * bell;
         wingL.rotation.x = flap; wingR.rotation.x = -flap;
-        // Parpadeo
+        // Cola: la mueve contento
+        tail.rotation.y = act === 'wag' ? Math.sin(actT * 22) * 0.45 * (1 - k) : Math.sin(t * 1.3) * 0.05;
+        // Patitas: chapotean al esperar o en el aire
+        const paddle = m === 'waiting' ? Math.sin(t * 9) : up ? Math.sin(t * 16) : 0;
+        feet[0].rotation.z = paddle * 0.4; feet[1].rotation.z = -paddle * 0.4;
+
+        // Ojos: parpadeo, ojos felices, y las pupilas te siguen
         const blinking = now > nextBlink && now < nextBlink + 120;
         if (now > nextBlink + 120) nextBlink = now + 2200 + Math.random() * 2600;
-        eyes.forEach((e) => { e.scale.y = blinking ? 0.15 : 1; });
-        // Apachurrón al tocarlo
-        squash = Math.max(0, squash - dt * 4);
-        const s = 1 + Math.sin(squash * Math.PI) * 0.12;
-        duck.scale.set(1 / Math.sqrt(s), s, 1 / Math.sqrt(s));
-        shadow.scale.setScalar(1 - (duck.position.y) * 0.35);
+        const happyEyes = (m === 'celebrate' && since < 2.2) || act === 'quack' || near > 0.75;
+        eyes.forEach((e) => { e.scale.y = blinking ? 0.15 : happyEyes ? 0.45 : 1; });
+        const px = spring(S.px, act === 'dizzy' ? Math.cos(actT * 9) * 0.03 : -look.y * 0.03, 120, 14, dt);
+        const pz = spring(S.py, act === 'dizzy' ? Math.sin(actT * 9) * 0.03 : look.x * 0.035, 120, 14, dt);
+        eyes.forEach((e, i) => { const pupil = e.children[1]; pupil.position.y = -0.01 + px; pupil.position.z = (i === 0 ? 0.02 : -0.02) + pz; });
+        // Estrellas de mareo
+        stars.forEach((st, i) => {
+          st.visible = act === 'dizzy';
+          if (st.visible) { const a = actT * 4 + (i * Math.PI * 2) / 3; st.position.set(0.1 + Math.cos(a) * 0.55, 0.75, Math.sin(a) * 0.55); st.rotation.y += dt * 6; }
+        });
+        // Chapitas
+        blush = Math.max(0, blush - dt * 0.9);
+        blushMat.opacity = Math.min(0.8, blush * 1.2 + (m === 'celebrate' && since < 2 ? 0.6 : 0));
+
+        // Apachurrón al tocarlo (con rebote)
+        squash = Math.max(0, squash - dt * 3.2);
+        const sq = Math.sin(squash * Math.PI * 2) * squash * 0.14;
+        const sy = (1 - sq) * breath;
+        duck.scale.set(1 / Math.sqrt(Math.max(0.6, sy)), sy, 1 / Math.sqrt(Math.max(0.6, sy)));
+        shadow.scale.setScalar(1 - duck.position.y * 0.35);
+
+        // Onda en el agua
+        if (ringT >= 0) {
+          ringT += dt; const r = ringT / 0.9;
+          ring.scale.setScalar(0.6 + r * 1.6); ringMat.opacity = 0.55 * (1 - r);
+          if (r >= 1) { ringT = -1; ringMat.opacity = 0; }
+        }
 
         if (coinsLive) {
           let alive = 0;
@@ -216,16 +334,17 @@ export default function Duck3D({ mood = 'idle', size = 220, onTap, className }: 
       cleanup = () => {
         cancelAnimationFrame(raf); io.disconnect();
         window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
         renderer.domElement.removeEventListener('pointerdown', onDown);
         renderer.dispose(); renderer.domElement.remove();
       };
     }).catch(() => { /* sin CDN: se queda el logo plano */ });
 
     return () => { disposed = true; cleanup(); };
-  }, [size, onTap]);
+  }, [size]);
 
   return (
-    <div className={className} ref={host} style={{ width: size, height: size, position: 'relative', margin: '0 auto', cursor: onTap ? 'pointer' : undefined }}
+    <div className={className} ref={host} style={{ width: size, height: size, position: 'relative', margin: '0 auto', cursor: 'pointer' }}
       role="img" aria-label="Pato de QuackPay">
       {!ready && <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}><DuckMark size={Math.round(size * 0.45)} bg={false} /></div>}
     </div>
