@@ -21,7 +21,9 @@ Organizador paga la cuenta → 📸 foto del ticket → la IA lee los platillos
 |---|---|
 | `lib/split.ts` | División por platillo, compartidos con pesos ("2 de 3 tacos"), propina proporcional y parejo. En centavos, sin perder ni uno al redondear. |
 | `lib/ocr.ts` + `lib/ocr-parse.ts` | **Lector propio de tickets**: OCR con Tesseract.js en el celular (gratis, sin API, la foto no sale del teléfono) + limpieza de la imagen + reglas para tickets mexicanos. |
-| `lib/receipt.ts` | Respaldo opcional con IA de visión (solo si configuras `ANTHROPIC_API_KEY`). |
+| `lib/receipt.ts` + `lib/ai-receipt.ts` | **Notas escritas a mano** (comandas de mesero) con IA de visión: Gemini (`GEMINI_API_KEY`, capa gratuita), Vercel AI Gateway o `ANTHROPIC_API_KEY`, en ese orden. Separa platillos de anotaciones (cliente, mesa, «Efectivo», «Feria», sumas) y rescata respuestas cortadas. Se usa sola si el OCR del celular no lee nada. |
+| `lib/paste-parse.ts` | **Pegar lista**: un platillo por renglón con precio al final (`2 Modelo caguama 220`, `Total 265`). |
+| `lib/clabe-verify.ts` | **Verificación de restaurantes con un centavo por QR**: pagan $0.01 desde la CLABE que registran; pey informa la CLABE de origen y solo esa se puede guardar. |
 | `lib/pey/` | Cliente de pey, tipos y verificador de webhooks (adaptado de [pey-skill-codi](https://github.com/danterobles/pey-skill-codi), MIT). |
 | `app/api/bills/[id]/pay` | Crea el cobro CoDi por **push** (al celular) o **QR**, con `bankAccountId` del organizador. |
 | `app/api/webhooks/pey` | Verifica firma (Standard Webhooks), deduplica, confirma contra la API y registra el pago. |
@@ -69,7 +71,8 @@ Organizador paga la cuenta → 📸 foto del ticket → la IA lee los platillos
 ## Modo restaurante (convive con el de amigos)
 
 - Al registrarse en **/anfitrion**, el anfitrión elige **Persona** o **Restaurante** (RFC opcional; con RFC de persona moral la cuenta se registra como empresa).
-- El restaurante abre la **cuenta de una mesa** (foto del ticket o captura). El restaurante **no es participante ni paga nada**.
+- El restaurante abre la **cuenta de una mesa**: foto del ticket impreso, **foto de la comanda escrita a mano** (IA), **Pegar lista** o captura. El restaurante **no es participante ni paga nada**.
+- El restaurante **verifica su cuenta pagando $0.01 por QR desde su propia CLABE** (no depende del celular del encargado).
 - Cada comensal escanea el **QR fijo de su mesa** (`/mesa/<slug>/<mesa>`, hoja imprimible en `/anfitrion/mesas`), marca lo suyo, **elige su propina (voluntaria)** y paga con CoDi **directo a la CLABE del restaurante**.
 - Cuando entre todos cubren la cuenta, **la mesa se cierra sola**. Si alguien no pagó, el mesero cierra y lo que falta se reparte entre quienes no han pagado.
 - El mesero ve en vivo quién marcó y quién pagó cada platillo, con aviso "💸 Ana te pagó".

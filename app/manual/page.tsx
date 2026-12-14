@@ -18,9 +18,11 @@ const SECTIONS: Section[] = [
     lead: 'Si organizas: subes el ticket, lo compartes con la mesa y ves en vivo quién ya pagó. El dinero llega directo a tu CLABE.',
     groups: [{ steps: [
       { t: 'Toca «Dividir una cuenta»', d: 'Si todavía no tienes cuenta de anfitrión, la app te pide crearla primero, para que nadie llegue al final sin poder cobrar.' },
-      { t: 'Tómale foto al ticket', d: <>Con <b>Tomar foto del ticket</b> o <b>Subir fotos de la galería</b>. La app lee platillos y precios en tu celular; la foto no se sube a ningún lado.</> },
+      { t: 'Tómale foto al ticket', d: <>Con <b>Tomar foto del ticket</b> o <b>Subir fotos de la galería</b>. Los tickets impresos se leen en tu celular y la foto no se sube a ningún lado.</> },
+      { t: '¿Nota escrita a mano?', d: <>Toca <b>¿Ticket escrito a mano? Tómale foto</b>: una nota por foto, completa y con luz. La lee una IA: junta platillos escritos en dos renglones y no cuenta como platillo el nombre del cliente, la mesa, «Efectivo», «Feria», sumas sueltas ni el total. Al final te dice qué dejó fuera.</> },
+      { t: '¿Prefieres escribirla?', d: <>Toca <b>Pegar lista</b> y escribe o pega un platillo por renglón con el precio al final: «Pacífico 45», «2 Modelo caguama 220», «Total 265».</> },
       { t: '¿Ticket largo?', d: 'Tómalo en partes, de arriba hacia abajo, encimando un poco cada foto (hasta 8). La app junta todo y quita lo repetido. También puedes capturarlo a mano.' },
-      { t: 'Revisa y ajusta', d: 'Corrige nombres o precios, agrega o quita platillos. Si la suma no coincide con el total impreso, la app te avisa.' },
+      { t: 'Revisa y ajusta', d: <>Corrige nombres o precios, agrega o quita platillos, o cambia cantidades con − y +. Si la suma no coincide con el total del ticket, la app te avisa. ¿No lo leyó bien? Toca <b>Leer de nuevo con IA</b>. Si un platillo quedó sin precio, la app no deja crear la cuenta hasta que lo escribas o lo borres.</> },
       { t: 'Tu nombre, la propina y cuándo pagas', d: <>Propina: Ninguna, 10%, 15% (sugerida), 20% u Otra (hasta 30%), repartida según lo que consumió cada quien. Elige <b>Ya pagué</b> (y les cobro después) o <b>Al final</b> (junto todo y pago).</> },
       { t: 'Comparte con la mesa', d: <>Toca <b>Crear y compartir con la mesa</b>. Enseña el QR o manda la liga por WhatsApp. Nadie instala nada.</> },
       { t: 'Mira en vivo', d: 'Ves quién entró y qué marcó cada quien. Cada pago llega con aviso, sonido y vibración: «Ana te pagó $412».' },
@@ -76,11 +78,11 @@ const SECTIONS: Section[] = [
     groups: [
       { label: 'Preparar el restaurante (una vez)', steps: [
         { t: 'Crea tu cuenta como restaurante', d: <>Toca <b>Tengo un restaurante</b> y elige <b>Restaurante</b>: nombre, número de mesas y RFC si quieres.</> },
-        { t: 'Verifica tu celular y guarda tu CLABE', d: 'La del restaurante: ahí llega el dinero.' },
+        { t: 'Verifica tu cuenta y guarda tu CLABE', d: <>Escribe la CLABE del restaurante, paga el QR de <b>$0.01</b> con la app de ese mismo banco y guárdala. Ahí llega el dinero. Banxico la valida en hasta 5 días hábiles.</> },
         { t: 'Imprime los QR', d: <>Entra a <b>Imprimir QR de las mesas</b> y pega cada QR en su mesa.</> },
       ] },
       { label: 'En el servicio', steps: [
-        { t: 'Abre la cuenta de la mesa', d: <>Cuando pidan la cuenta: <b>Abrir cuenta de una mesa</b>, foto del ticket o captura, y el número de mesa.</> },
+        { t: 'Abre la cuenta de la mesa', d: <>Cuando pidan la cuenta: <b>Abrir cuenta de una mesa</b>, foto del ticket (impreso o comanda a mano), <b>Pegar lista</b> o captura, y el número de mesa.</> },
         { t: 'Los comensales pagan', d: 'Escanean el QR de su mesa, marcan lo suyo, eligen su propina y pagan con CoDi.' },
         { t: 'Se cierra sola', d: 'Ves en vivo quién marcó y quién pagó. Cuando entre todos cubren el consumo, la mesa se cierra sola.' },
         { t: '¿Alguien se fue sin pagar?', d: <>Toca <b>Cerrar mesa y cobrar lo que falta</b>: se reparte entre quienes no han pagado.</> },
@@ -122,7 +124,9 @@ const PROBLEMS: [string, React.ReactNode][] = [
   ['No me llegó el aviso del banco', <>Revisa que el número sea el de tu app del banco y que tengas CoDi activado. O toca <b>Prefiero un QR CoDi</b>.</>],
   ['Dice que mi celular no tiene CoDi', <>Actívalo en tu banco (sección CoDi o Cobros digitales) y toca <b>Ya lo activé, reintentar</b>, o paga con QR.</>],
   ['Ya aprobé y la pantalla no cambia', <>Espera unos segundos y toca <b>Ya lo aprobé</b>.</>],
-  ['La foto no leyó los platillos', 'Toma otra foto con más luz y el ticket derecho, o captúralos a mano.'],
+  ['La foto no leyó los platillos', <>Toma otra foto con más luz y el ticket derecho. Si es nota a mano, usa <b>¿Ticket escrito a mano?</b> o <b>Leer de nuevo con IA</b>. También puedes usar <b>Pegar lista</b>.</>],
+  ['Dice «Falta el precio de un platillo»', 'La nota no traía precio para ese platillo: escríbelo en su renglón o bórralo.'],
+  ['Contó algo que no era platillo (o al revés)', <>Bórralo de la lista o agrégalo a mano. La app te dice qué dejó fuera («No conté como platillo: …») para que lo revises.</>],
   ['La suma no coincide con el ticket', 'Revisa si falta o sobra un platillo, o corrige un precio.'],
   ['Restaurante: dice que pagué desde otra cuenta', <>El centavo tiene que pagarse desde la app del banco de la <b>misma CLABE</b> donde quieres recibir. Toca <b>Usar otra CLABE</b> o págalo desde la cuenta correcta.</>],
   ['No llega el cobro de $0.01', <>Toca <b>No me llegó: mandar otro</b> y revisa que tu banco tenga CoDi activo.</>],
@@ -210,7 +214,7 @@ export default function Manual() {
           <ul className="manual-checks">
             <li><b>Nunca te pide tu tarjeta ni tus contraseñas</b>: pagas en la app de tu banco.</li>
             <li><b>Nunca guarda tu dinero</b>: va directo de quien paga a la CLABE de quien cobra.</li>
-            <li><b>Nunca sube las fotos del ticket</b>: se leen en tu celular.</li>
+            <li><b>Los tickets impresos se leen en tu celular</b>: la foto no sale del teléfono. Las notas a mano se leen con IA cuando tú lo pides, y la foto no se guarda.</li>
           </ul>
         </div>
       </section>
