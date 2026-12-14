@@ -93,7 +93,7 @@ export default function Home() {
       {!host && (
         <>
           <p className="center small" style={{ marginTop: 10 }}><Link href="/anfitrion">¿Tú recibes el dinero? Entra a tu cuenta</Link></p>
-          <p className="center small" style={{ marginTop: 4 }}><Link href="/anfitrion?tipo=restaurante" className="muted"><Icon name="store" size={14} /> ¿Tienes un restaurante? Cobra cada mesa con CoDi</Link></p>
+          <p className="center small" style={{ marginTop: 4 }}><Link href="/restaurantes" className="muted"><Icon name="store" size={14} /> ¿Tienes un restaurante? Mira cómo cobrar cada mesa con CoDi</Link></p>
         </>
       )}
     </main>
