@@ -89,3 +89,35 @@ export function playQuack() {
     osc.stop(now + delay + 0.12);
   });
 }
+
+/**
+ * «¡Cha-ching!» de caja registradora (~0.7 s) para cuando llega un pago: el golpe del cajón (ruido corto)
+ * y dos campanitas brillantes. Generado con Web Audio, sin archivos. Se puede apagar como el cuac.
+ */
+export function playKaching() {
+  const a = audio();
+  if (!a) return;
+  try { if (window.localStorage.getItem('quackpay:sound') === 'off') return; } catch { /* sin almacenamiento */ }
+  if (a.state === 'suspended') a.resume().catch(() => {});
+  const now = a.currentTime;
+  // «Ka»: golpe metálico corto
+  const len = Math.floor(a.sampleRate * 0.06);
+  const buf = a.createBuffer(1, len, a.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+  const noise = a.createBufferSource(); noise.buffer = buf;
+  const bp = a.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2400; bp.Q.value = 1.2;
+  const ng = a.createGain(); ng.gain.value = 0.5;
+  noise.connect(bp).connect(ng).connect(a.destination);
+  noise.start(now);
+  // «Ching»: dos campanitas con brillo
+  [[2093, 0.07, 0.6], [2637, 0.13, 0.75], [4186, 0.13, 0.35]].forEach(([freq, delay, dur]) => {
+    const osc = a.createOscillator(); const g = a.createGain();
+    osc.type = 'sine'; osc.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, now + delay);
+    g.gain.exponentialRampToValueAtTime(freq > 4000 ? 0.06 : 0.2, now + delay + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + delay + dur);
+    osc.connect(g).connect(a.destination);
+    osc.start(now + delay); osc.stop(now + delay + dur + 0.02);
+  });
+}

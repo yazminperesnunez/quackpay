@@ -456,3 +456,14 @@ main.panel { max-width: 1180px; padding-left: 20px; padding-right: 20px; }
 .pay-row.due { border-bottom: 0; padding: 6px 0; }
 .pay-now { flex: none; display: inline-flex; align-items: center; gap: 6px; background: var(--accent); color: var(--accent-ink); font-family: var(--font-title); font-weight: 800; padding: 10px 14px; border-radius: 12px; }
 @media (prefers-color-scheme: dark) { .pay-st.wait { background: #2a3566; color: #c7d0ff; } }
+
+/* Globito del pato: chistes al tocarlo, «¡Cha-ching!» y frases del Pato Puntual */
+.duck-quip { position: absolute; left: 50%; bottom: calc(100% - 18px); transform: translateX(-50%); width: max-content; max-width: 230px;
+  background: #fff; color: #141E46; border: 2px solid #141E46; border-radius: 16px; padding: 8px 12px; font-size: 14px; font-weight: 700; line-height: 1.25;
+  text-align: center; box-shadow: 0 8px 20px -10px rgba(20,30,70,.45); z-index: 5; pointer-events: none; animation: quip-in .35s cubic-bezier(.2,1.5,.4,1) both; }
+.duck-quip::after { content: ''; position: absolute; left: 50%; top: 100%; transform: translateX(-50%); border: 8px solid transparent; border-top-color: #141E46; }
+@keyframes quip-in { from { opacity: 0; transform: translateX(-50%) translateY(8px) scale(.8); } to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); } }
+/* Pato flotante que celebra cada pago que le llega a quien organiza */
+.cash-duck { position: fixed; right: 12px; bottom: 84px; z-index: 60; pointer-events: none; animation: cash-in .5s cubic-bezier(.2,1.4,.4,1) both; }
+@keyframes cash-in { from { opacity: 0; transform: translateY(40px) scale(.6); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .duck-quip, .cash-duck { animation: none; } }

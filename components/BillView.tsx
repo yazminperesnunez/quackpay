@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { ApiError, adminKey, creds, getJson, meKey, meTokenKey, post, rememberMe, seriesAdminKey, seriesNameKey, store } from '@/lib/client';
 import { formatCents } from '@/lib/money';
 import { computeLockShare, splitBill } from '@/lib/split';
-import { newlyPaid, playCoin, playQuack, unlockAudio, vibrate } from '@/lib/notify';
+import { newlyPaid, playKaching, unlockAudio, vibrate } from '@/lib/notify';
 import { isPunctual, tableTips } from '@/lib/quack';
 import { saveHistory } from '@/lib/history';
 import PaidCelebration from './PaidCelebration';
@@ -34,6 +34,7 @@ export default function BillView({ id }: { id: string }) {
   const [me, setMe] = useState<string | null>(null);
   const [admin, setAdmin] = useState<string | null>(null);
   const [toasts, setToasts] = useState<Array<{ key: string; text: string }>>([]);
+  const [cashDuck, setCashDuck] = useState<{ key: string; text: string } | null>(null);
   const prevParticipants = useRef<Participant[] | null>(null);
   const prevMyStatus = useRef<string | null>(null);
   const [justPaid, setJustPaid] = useState(false);
@@ -125,8 +126,12 @@ export default function BillView({ id }: { id: string }) {
     if (changes.length === 0) return;
     const added = changes.map((c) => ({ key: `${c.id}-${Date.now()}`, text: `${c.name} te pagó ${formatCents(c.amountCents)}` }));
     setToasts((t) => [...t, ...added]);
-    playCoin();
+    playKaching();
     vibrate(100);
+    // El pato aparece con ojos de dinero: «¡Cha-ching! Ana te pagó $412»
+    const last = added[added.length - 1];
+    setCashDuck({ key: last.key, text: added.length > 1 ? `¡Cha-ching! Te pagaron ${added.length}` : `¡Cha-ching! ${last.text}` });
+    setTimeout(() => setCashDuck((c) => (c?.key === last.key ? null : c)), 4200);
     for (const a of added) setTimeout(() => setToasts((t) => t.filter((x) => x.key !== a.key)), 4000);
   }, [data, admin]);
 
@@ -138,7 +143,7 @@ export default function BillView({ id }: { id: string }) {
     const before = prevMyStatus.current;
     prevMyStatus.current = mineNow?.status ?? null;
     if (mineNow && mineNow.status === 'paid' && before !== null && before !== 'paid') {
-      setJustPaid(true); playQuack(); vibrate(150);
+      setJustPaid(true); vibrate(150); // el sonido («¡Cha-ching!») lo pone PaidCelebration
     }
     if (mineNow || admin) {
       saveHistory({
@@ -203,6 +208,7 @@ export default function BillView({ id }: { id: string }) {
 
   return (
     <main>
+      {cashDuck && <div className="cash-duck" key={cashDuck.key}><Duck3D mood="money" size={120} say={cashDuck.text} talk={false} sound={false} /></div>}
       {toasts.length > 0 && (
         <div className="toasts" role="status" aria-live="polite">
           {toasts.map((t) => <div key={t.key} className="toast">{t.text}</div>)}
