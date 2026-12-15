@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import Link from 'next/link';
+import { connection } from 'next/server';
 import { Inter, Plus_Jakarta_Sans } from 'next/font/google';
 import { DuckMark, Wordmark } from '@/components/Logo';
 import HostChip from '@/components/HostChip';
@@ -22,7 +23,8 @@ export const viewport: Viewport = {
   themeColor: '#141E46',
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  await connection(); // cada página se genera al visitarla: sus scripts llevan el nonce de la CSP (ver middleware.ts)
   return (
     <html lang="es-MX" className={`${jakarta.variable} ${inter.variable}`}>
       <body>

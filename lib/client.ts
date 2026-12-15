@@ -55,6 +55,16 @@ export const adminKey = (id: string) => `quackpay:${id}:admin`;
 export const meKey = (id: string) => `quackpay:${id}:me`;
 export const meTokenKey = (id: string) => `quackpay:${id}:me-token`;
 
+/** Liga personal de un roomie. El código va después de # para que no llegue a registros de servidores ni a otras páginas. */
+export const personalLink = (billId: string, participantId: string, code: string) =>
+  `${window.location.origin}/v/${billId}#i=${participantId}.${code}`;
+
+/** Lee la liga personal de la dirección actual (si la hay). */
+export function readInvite(): { participantId: string; code: string } | null {
+  const m = /^#i=([0-9a-f-]{36})\.([\w-]+)$/i.exec(window.location.hash);
+  return m ? { participantId: m[1], code: m[2] } : null;
+}
+
 /** Headers que prueban quién eres en este cobro: tu token de participante y/o el de organizador. */
 export function creds(id: string): Record<string, string> {
   const h: Record<string, string> = {};
@@ -72,6 +82,7 @@ export function rememberMe(id: string, participantId: string, token: string | nu
 }
 // Renta mensual: el organizador y cada roomie se reconocen en todos los meses de la misma serie.
 export const seriesAdminKey = (seriesId: string) => `quackpay:serie:${seriesId}:admin`;
+export const seriesTokenKey = (seriesId: string) => `quackpay:serie:${seriesId}:token`;
 export const seriesNameKey = (seriesId: string) => `quackpay:serie:${seriesId}:nombre`;
 
 /** Reduce la foto en el teléfono antes de subirla (más rápido y barato de leer). */

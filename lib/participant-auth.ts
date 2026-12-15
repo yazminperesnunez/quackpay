@@ -3,6 +3,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { db } from './supabase-server';
 import { HttpError } from './http';
 import { getSecrets, isUuid, isBillId } from './bills';
+import { isInviteCode } from './derived-keys';
 import type { Participant } from './types';
 
 /** Token secreto de cada participante: el id ya NO funciona como contraseña. Se guarda solo su sha256. */
@@ -46,23 +47,30 @@ export async function requireParticipant(req: Request, billId: string, participa
   const token = req.headers.get('x-participant-token') ?? '';
   if (token && p.secret_hash && safeEq(hashParticipantToken(token), p.secret_hash)) return p;
   if (opts.allowAdmin && (await isAdminRequest(req, billId))) return p;
-  throw new HttpError(401, 'Este celular no está registrado como esa persona. Vuelve a tocar tu nombre.');
+  throw new HttpError(401, 'Este celular no está registrado como esa persona. Abre tu liga personal o pídela otra vez a quien organiza.');
 }
 
 /**
- * "Soy yo": un participante creado por el organizador (renta, mes nuevo) se reclama UNA vez desde un celular.
- * Atómico: si dos celulares tocan el mismo nombre a la vez, solo uno gana. Quien organiza puede reasignarlo.
+ * "Soy yo": entrar a un lugar creado por el organizador (renta) con la LIGA PERSONAL que él mandó.
+ * El enlace general no basta: cualquiera que lo tuviera podría entrar como otro roomie.
+ * La liga personal sirve también para cambiar de celular: el acceso pasa al último que la abrió.
  */
-export async function claimParticipant(req: Request, billId: string, participantId: string): Promise<string> {
+export async function claimParticipant(req: Request, billId: string, participantId: string, invite: unknown): Promise<string> {
   if (!isUuid(participantId) || !isBillId(billId)) throw new HttpError(404, 'No encontramos a esa persona.');
-  const { token, hash } = newParticipantToken();
   const admin = await isAdminRequest(req, billId);
+  if (!admin) {
+    const { data: exists } = await db().from('bills').select('id').eq('id', billId).maybeSingle();
+    if (!exists) throw new HttpError(404, 'No encontramos este cobro.');
+    const secrets = await getSecrets(billId);
+    if (!isInviteCode(secrets.admin_token, participantId, invite)) {
+      throw new HttpError(403, 'Para entrar necesitas tu liga personal. Pídela a quien organiza.');
+    }
+  }
+  const { token, hash } = newParticipantToken();
   let q = db().from('participants').update({ secret_hash: hash }).eq('id', participantId).eq('bill_id', billId);
-  if (!admin) q = q.is('secret_hash', null);
+  if (!admin) q = q.eq('is_organizer', false);
   const { data, error } = await q.select('id');
   if (error) throw error;
-  if (!data || data.length === 0) {
-    throw new HttpError(409, 'Esa persona ya entró desde otro celular. Si eres tú, pide a quien organiza que te dé acceso de nuevo.');
-  }
+  if (!data || data.length === 0) throw new HttpError(404, 'No encontramos a esa persona.');
   return token;
 }

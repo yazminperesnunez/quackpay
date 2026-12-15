@@ -5,6 +5,7 @@ import { completeRestaurantIfCovered, recordPartialPayment, recordPayment } from
 import type { Transaction } from './pey/types';
 import { applyPhoneVerificationTx } from './phone-verify';
 import { applyClabeVerificationTx } from './clabe-verify';
+import { confirmAutoConsent } from './rent';
 
 const toCents = (pesos: number | undefined) => Math.round((pesos ?? 0) * 100);
 
@@ -58,6 +59,7 @@ export async function applyTransaction(tx: Transaction): Promise<boolean> {
   }
 
   await recordPayment(payment);
+  await confirmAutoConsent(participantId, meta.chargeId);
   if (meta.coveredBy) await markCoveredBy(participantId, meta.coveredBy, billId);
   await completeRestaurantIfCovered(billId);
   return true;

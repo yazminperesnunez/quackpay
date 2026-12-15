@@ -135,7 +135,7 @@ export default function PayPanel({ billId, participant, monthlyDay, forTarget, o
             <li className="now"><span className="dot"><Icon name="bank" size={15} /></span><span><span className="tt">Apruébalo en tu banco</span><span className="td">Busca la notificación CoDi de {amount}</span></span></li>
             <li><span className="dot"><Icon name="spark" size={15} /></span><span><span className="tt">¡Listo!</span><span className="td">Esta pantalla cambia sola al confirmarse</span></span></li>
           </ol>
-          {autoSaved && <p className="small center" style={{ color: 'var(--ok-ink)', margin: 0, display: 'flex', gap: 6, justifyContent: 'center' }}><Icon name="repeat" size={16} /> Los siguientes meses te llegará solo el día {monthlyDay}.</p>}
+          {autoSaved && <p className="small center" style={{ color: 'var(--ok-ink)', margin: 0, display: 'flex', gap: 6, justifyContent: 'center' }}><Icon name="repeat" size={16} /> Al aprobar este cobro se activa tu cobro automático del día {monthlyDay}.</p>}
           <button className="btn secondary" disabled={busy} onClick={check}>Ya lo aprobé</button>
           {checked && <p className="small muted center">Todavía no vemos tu pago. Espera unos segundos e intenta de nuevo.</p>}
           <div className="row">

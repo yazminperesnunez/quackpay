@@ -22,6 +22,7 @@ export interface ClabeVerifyStart { verificationId: string; demo: boolean; clabe
 export type ClabeVerifyState =
   | { status: 'verified'; clabeLast4: string; matched: boolean }
   | { status: 'mismatch'; clabeLast4: string; paidLast4: string | null }
+  | { status: 'unreadable'; clabeLast4: string } // se pagó, pero el banco no dijo desde qué CLABE
   | { status: 'pending' };
 
 export async function startClabeVerification(host: Host, rawClabe: string): Promise<ClabeVerifyStart> {
@@ -54,13 +55,14 @@ async function settle(verificationId: string, payerClabe: string | undefined): P
   const { data: ver } = await db().from('clabe_verifications').select('id, host_id, clabe_hash, clabe_last4, status').eq('id', verificationId).maybeSingle();
   if (!ver || ver.status !== 'pending') return false;
   const payer = (payerClabe ?? '').replace(/\D/g, '');
-  // Si pey no manda la CLABE de quien paga, el centavo cuenta como verificación, pero sin amarrar la CLABE.
+  // Sin la CLABE de quien paga no hay nada que comprobar: NO se verifica (null → 'failed').
+  // pey la incluye en todos los pagos CoDi que hemos recibido; esto es por si algún día no llega.
   const match: boolean | null = payer.length === 18 ? clabeHash(payer) === ver.clabe_hash : null;
-  const { data, error } = await db().rpc('confirm_clabe_verification', { p_id: ver.id, p_match: match, p_paid_last4: payer ? payer.slice(-4) : null });
+  const { data, error } = await db().rpc('confirm_clabe_verification', { p_id: ver.id, p_match: match, p_paid_last4: match === null ? null : payer.slice(-4) });
   if (error) throw error;
   await db().from('host_events').insert({
-    host_id: ver.host_id, kind: data === true ? 'clabe_verified' : 'clabe_verify_mismatch',
-    detail: data === true ? `···${ver.clabe_last4}${match === null ? ' (sin comparar)' : ''}` : `pagó desde ···${payer.slice(-4)}`,
+    host_id: ver.host_id, kind: data === true ? 'clabe_verified' : match === null ? 'clabe_verify_unreadable' : 'clabe_verify_mismatch',
+    detail: data === true || match === null ? `···${ver.clabe_last4}` : `pagó desde ···${payer.slice(-4)}`,
   });
   return data === true;
 }
@@ -80,6 +82,7 @@ async function latest(host: Host) {
 function stateOf(v: { status: string; clabe_last4: string; paid_last4: string | null } | null, host: Host): ClabeVerifyState {
   if (v?.status === 'verified') return { status: 'verified', clabeLast4: v.clabe_last4, matched: Boolean(host.verified_clabe_hash) };
   if (v?.status === 'mismatch') return { status: 'mismatch', clabeLast4: v.clabe_last4, paidLast4: v.paid_last4 };
+  if (v?.status === 'failed') return { status: 'unreadable', clabeLast4: v.clabe_last4 };
   return { status: 'pending' };
 }
 
@@ -101,6 +104,6 @@ export async function simulateClabeVerification(host: Host): Promise<ClabeVerify
   if (!env.demoMode) throw new HttpError(403, 'Solo en modo demo.');
   const v = await latest(host);
   if (!v || v.status !== 'pending') throw new HttpError(404, 'No hay verificación pendiente.');
-  await db().rpc('confirm_clabe_verification', { p_id: v.id, p_match: null, p_paid_last4: null });
-  return { status: 'verified', clabeLast4: v.clabe_last4, matched: false };
+  await db().rpc('confirm_clabe_verification', { p_id: v.id, p_match: true, p_paid_last4: v.clabe_last4 });
+  return { status: 'verified', clabeLast4: v.clabe_last4, matched: true };
 }

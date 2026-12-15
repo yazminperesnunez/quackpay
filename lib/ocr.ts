@@ -2,12 +2,12 @@
 
 // Lector de tickets PROPIO: OCR con Tesseract.js corriendo en el celular del usuario.
 // Gratis, sin API key y sin mandar la foto a ningún servidor.
-// Se carga desde CDN solo cuando alguien toma una foto (no pesa en la carga inicial).
+// Se carga desde /vendor (nuestro dominio) solo cuando alguien toma una foto (no pesa en la carga inicial).
 
 import { mergeReceipts, parseReceiptText, readingScore } from './ocr-parse';
 import type { ReceiptItem } from './types';
+import { TESSERACT_DIR } from './vendor';
 
-const TESSERACT_CDN = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
 
 interface TesseractWorker {
   recognize(image: HTMLCanvasElement): Promise<{ data: { text: string } }>;
@@ -15,7 +15,10 @@ interface TesseractWorker {
   terminate(): Promise<unknown>;
 }
 interface TesseractGlobal {
-  createWorker(lang: string, oem?: number, opts?: { logger?: (m: { status: string; progress: number }) => void }): Promise<TesseractWorker>;
+  createWorker(lang: string, oem?: number, opts?: {
+    logger?: (m: { status: string; progress: number }) => void;
+    workerPath?: string; corePath?: string; langPath?: string; workerBlobURL?: boolean;
+  }): Promise<TesseractWorker>;
 }
 
 let loading: Promise<TesseractGlobal> | null = null;
@@ -26,7 +29,7 @@ function loadTesseract(): Promise<TesseractGlobal> {
   if (!loading) {
     loading = new Promise((resolve, reject) => {
       const s = document.createElement('script');
-      s.src = TESSERACT_CDN;
+      s.src = `${TESSERACT_DIR}/tesseract.min.js`;
       s.async = true;
       s.onload = () => (w.Tesseract ? resolve(w.Tesseract) : reject(new Error('No cargó el lector')));
       s.onerror = () => { loading = null; reject(new Error('No se pudo descargar el lector de tickets. Revisa tu internet.')); };
@@ -150,6 +153,10 @@ export async function readReceiptPhotos(
   const n = files.length;
   const label = () => (n > 1 ? `Leyendo foto ${current + 1} de ${n}…` : 'Leyendo el ticket…');
   const worker = await Tesseract.createWorker('spa', 1, {
+    workerPath: `${window.location.origin}${TESSERACT_DIR}/worker.min.js`,
+    corePath: `${window.location.origin}${TESSERACT_DIR}`,
+    langPath: `${window.location.origin}${TESSERACT_DIR}`,
+    workerBlobURL: false,
     logger: (m) => {
       if (m.status === 'recognizing text') onProgress?.(Math.round(15 + ((current + m.progress) / n) * 85), label());
       else if (m.status.includes('loading')) onProgress?.(Math.round(3 + m.progress * 10), 'Descargando el lector (solo la primera vez)…');

@@ -2,10 +2,11 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import { db } from './supabase-server';
 import { HttpError } from './http';
+import { clientIp } from './client-ip';
 
-/** IP del cliente (Vercel pone la real primero en x-forwarded-for). Se guarda con hash, nunca en claro. */
+/** IP del cliente (ver lib/client-ip.ts). Se guarda con hash, nunca en claro. */
 export function clientIpHash(req: Request): string {
-  const raw = (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim() || req.headers.get('x-real-ip') || 'desconocida';
+  const raw = clientIp(req.headers, { vercel: Boolean(process.env.VERCEL), trustedHops: Number(process.env.TRUSTED_PROXY_HOPS ?? 1) });
   return createHash('sha256').update(`quackpay:${raw}`).digest('base64url').slice(0, 22);
 }
 

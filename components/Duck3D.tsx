@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { DuckMark } from './Logo';
 import { playQuack, unlockAudio } from '@/lib/notify';
+import { THREE_URL } from '@/lib/vendor';
 
 /**
  * Pato 3D de QuackPay: guía la experiencia y reacciona a lo que pasa.
@@ -13,7 +14,7 @@ import { playQuack, unlockAudio } from '@/lib/notify';
  *  - celebrate: salto con vuelta, aleteo, ojos felices y lluvia de monedas (pago confirmado)
  * Interacción: tócalo y reacciona (cuac, brinco, giro, aleteo… cada vez algo distinto; muchas veces seguidas
  * y se marea), arrástralo de lado para girarlo y se acomoda solo. Todo con resortes, sin saltos bruscos.
- * Hecho con formas simples (esferas, conos) y material "toon". Three.js se carga del CDN solo en el navegador;
+ * Hecho con formas simples (esferas, conos) y material "toon". Three.js se carga solo en el navegador, desde /vendor;
  * si no hay WebGL o falla la carga, se queda el logo plano. Respeta "reducir movimiento".
  */
 export type DuckMood = 'idle' | 'waiting' | 'happy' | 'celebrate' | 'money' | 'proud';
@@ -38,7 +39,6 @@ const ANNOYED_LINES = ['Oye, oye… con calma.', 'Me vas a despeinar las plumas.
 const STILL_DIZZY = ['Espérame tantito… todo da vueltas.', 'Cuac… ¿cuántos dedos son?'];
 const PROUD_LINES = ['Puntualidad: mi segundo idioma.', 'Pagado y planchado.', 'Un pato con clase no deja pendientes.'];
 
-const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;

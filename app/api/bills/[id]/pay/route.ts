@@ -1,9 +1,10 @@
 import { db } from '@/lib/supabase-server';
 import { handle, HttpError, json, readJson } from '@/lib/http';
 import { createCodiCharge } from '@/lib/charges';
-import { saveAutoConsent } from '@/lib/rent';
+import { requestAutoConsent } from '@/lib/rent';
 import { getBill } from '@/lib/bills';
 import { requireParticipant } from '@/lib/participant-auth';
+import { enforcePushTarget } from '@/lib/push-guard';
 import { DAY, HOUR, clientIpHash, enforce } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
@@ -55,6 +56,8 @@ export const POST = handle(async (req: Request, { params }: Ctx) => {
   }
   await enforce(rules, 'Se enviaron demasiados cobros. Espera un rato o paga con el QR.');
 
+  if (method === 'pn') await enforcePushTarget(participant.id, phone);
+
   // Siempre: un push a la vez por participante (y por número), con 60 s de espera.
   if (method === 'pn') {
     // Atómico: dos toques al mismo tiempo no mandan dos cobros
@@ -70,9 +73,9 @@ export const POST = handle(async (req: Request, { params }: Ctx) => {
     billId: id, billTitle: bill.title, participantId: participant.id, amountCents, method, phone,
   });
 
-  // Renta mensual: si la persona aceptó, guardamos su número para mandarle el cobro CoDi solo cada mes.
-  if (body.autoMonthly && method === 'pn' && bill.series_id) {
-    await saveAutoConsent(bill.series_id, participant.name, phone);
+  // Renta mensual: si la persona lo pidió, guardamos su número. Queda activo cuando apruebe este cobro en su banco.
+  if (method === 'pn' && bill.series_id) {
+    await requestAutoConsent(bill.series_id, participant.name, body.autoMonthly ? phone : null);
   }
 
   return json({ ...result, autoMonthly: Boolean(body.autoMonthly && method === 'pn' && bill.series_id) });

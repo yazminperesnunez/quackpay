@@ -4,6 +4,7 @@ import { handle, HttpError, json, readJson } from '@/lib/http';
 import { completeRestaurantIfCovered, isUuid, recordPayment } from '@/lib/bills';
 import { requireParticipant } from '@/lib/participant-auth';
 import { markCoveredBy } from '@/lib/payments';
+import { confirmAutoConsent } from '@/lib/rent';
 
 export const runtime = 'nodejs';
 
@@ -36,6 +37,7 @@ export const POST = handle(async (req: Request, { params }: Ctx) => {
     paidAtSec: Math.floor(Date.now() / 1000),
     raw: { demo: true },
   });
+  await confirmAutoConsent(participant.id, charge?.id);
   if (charge?.covered_by) await markCoveredBy(participant.id, charge.covered_by, id);
   await completeRestaurantIfCovered(id);
   return json({ ok: true });

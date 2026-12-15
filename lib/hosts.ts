@@ -6,9 +6,11 @@ import { HttpError } from './http';
 import { pey } from './pey';
 import { clabeLast4, isValidClabe } from './clabe';
 import { shortId } from './ids';
+import { tableKey } from './derived-keys';
 import {
   DUMMY_PIN_HASH, LOCK_MINUTES, MAX_FAILED_LOGINS, SESSION_DAYS, clearSessionCookie, hashPin, hashToken, isValidPhone, isValidPin,
   newSessionToken, readCookie, sessionCookie, verifyPin,
+  DEVICE_COOKIE, deviceCookie, trustedDevice,
   DISABLED_PIN, hashPassword, isValidUsername, normalizeUsername, passwordProblem, verifyPassword,
 } from './host-auth';
 import { DAY, HOUR, MIN, clientIpHash, enforce } from './rate-limit';
@@ -45,6 +47,7 @@ export interface Host {
   password_hash: string | null;
   verified_via?: 'phone' | 'clabe_qr' | null;
   verified_clabe_hash?: string | null;
+  table_secret?: string; // de aquí salen las claves de los QR de mesa (nunca sale del servidor)
 }
 
 export interface PublicHost {
@@ -66,7 +69,8 @@ export interface PublicHost {
   verifiedVia: 'phone' | 'clabe_qr' | null; // cómo se verificó: cobro al celular o centavo por QR (restaurantes)
 }
 
-const secure = () => env.appUrl.startsWith('https://');
+// En producción SIEMPRE Secure, aunque falte NEXT_PUBLIC_APP_URL (localhost cuenta como seguro en Chrome y Firefox).
+const secure = () => process.env.NODE_ENV === 'production' || env.appUrl.startsWith('https://');
 
 export function toPublic(h: Host): PublicHost {
   return {
@@ -133,7 +137,7 @@ export function slugify(name: string, suffix: string): string {
 /** RFC: 12 caracteres = persona moral, 13 = persona física. */
 export const isValidRfc = (rfc: string) => /^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/.test(rfc);
 
-export async function registerHost(req: Request, input: { name: string; phone: string; pin: string; kind?: 'person' | 'restaurant'; taxId?: string; email?: string; username?: string; password?: string }): Promise<{ host: Host; cookie: string }> {
+export async function registerHost(req: Request, input: { name: string; phone: string; pin: string; kind?: 'person' | 'restaurant'; taxId?: string; email?: string; username?: string; password?: string }): Promise<{ host: Host; cookies: string[] }> {
   // Límite por IP: nadie llena la base de cuentas falsas.
   const ip = clientIpHash(req);
   await enforce([{ key: `register:ip:${ip}`, max: 5, windowSec: HOUR }, { key: `register:ip-day:${ip}`, max: 15, windowSec: DAY }]);
@@ -174,63 +178,71 @@ export async function registerHost(req: Request, input: { name: string; phone: s
     }
     throw error;
   }
-  return { host: data as Host, cookie: await startSession(data.id) };
+  return { host: data as Host, cookies: [await startSession(data.id), deviceCookie(data as Host, secure())] };
+}
+
+const TOO_MANY_LOGINS = `Demasiados intentos. Espera ${LOCK_MINUTES} minutos e intenta de nuevo.`;
+
+const enforceLoginIp = (req: Request) => enforce([{ key: `login:ip:${clientIpHash(req)}`, max: 20, windowSec: 15 * MIN }], TOO_MANY_LOGINS);
+
+/**
+ * Límite de intentos por cuenta, sin que un extraño pueda dejar fuera a su dueño:
+ *  - Celular que ya entró antes a esta cuenta (cookie firmada): tiene su propio contador y no le afecta el bloqueo.
+ *  - Cualquier otro: contador de la cuenta, igual para cuentas que existen y que no (no revela cuáles hay).
+ */
+async function enforceLoginAccount(req: Request, host: Host | null, accountKey: string): Promise<boolean> {
+  const device = host ? trustedDevice(readCookie(req.headers.get('cookie'), DEVICE_COOKIE), host) : null;
+  await enforce([device
+    ? { key: `login:device:${device}`, max: MAX_FAILED_LOGINS * 2, windowSec: LOCK_MINUTES * MIN }
+    : { key: accountKey, max: MAX_FAILED_LOGINS + 3, windowSec: LOCK_MINUTES * MIN }], TOO_MANY_LOGINS);
+  return device !== null;
 }
 
 const WRONG_LOGIN = 'Celular o PIN incorrectos.';
 
-export async function loginHost(req: Request, input: { phone: string; pin: string }): Promise<{ host: Host; cookie: string }> {
+export async function loginHost(req: Request, input: { phone: string; pin: string }): Promise<{ host: Host; cookies: string[] }> {
   const phone = input.phone.replace(/\D/g, '').slice(-10);
-  // Límite atómico por IP y por celular ANTES de buscar la cuenta: igual para celulares que existen y que no.
-  const ip = clientIpHash(req);
-  await enforce([
-    { key: `login:ip:${ip}`, max: 20, windowSec: 15 * MIN },
-    { key: `login:phone:${phone}`, max: MAX_FAILED_LOGINS + 3, windowSec: LOCK_MINUTES * MIN },
-  ], `Demasiados intentos. Espera ${LOCK_MINUTES} minutos e intenta de nuevo.`);
-
+  await enforceLoginIp(req);
   const { data } = await db().from('hosts').select('*').eq('phone', phone).maybeSingle();
   const host = data as Host | null;
+  const trusted = await enforceLoginAccount(req, host, `login:phone:${phone}`);
   // Siempre se calcula un scrypt (aunque el celular no exista) para no revelar cuentas por el tiempo de respuesta.
   const pinOk = verifyPin(String(input.pin ?? ''), host?.pin_hash ?? DUMMY_PIN_HASH);
   if (!host) throw new HttpError(401, WRONG_LOGIN);
-  if (host.locked_until && new Date(host.locked_until) > new Date()) {
+  if (!trusted && host.locked_until && new Date(host.locked_until) > new Date()) {
     throw new HttpError(429, `Demasiados intentos. Espera ${LOCK_MINUTES} minutos e intenta de nuevo.`);
   }
   if (!pinOk) {
-    await db().rpc('register_failed_login', { p_host: host.id, p_max: MAX_FAILED_LOGINS, p_lock_minutes: LOCK_MINUTES });
+    if (!trusted) await db().rpc('register_failed_login', { p_host: host.id, p_max: MAX_FAILED_LOGINS, p_lock_minutes: LOCK_MINUTES });
     throw new HttpError(401, WRONG_LOGIN);
   }
-  await db().from('hosts').update({ failed_logins: 0, locked_until: null }).eq('id', host.id);
-  return { host: await applyPendingClabe(host), cookie: await startSession(host.id) };
+  if (!trusted) await db().from('hosts').update({ failed_logins: 0, locked_until: null }).eq('id', host.id);
+  return { host: await applyPendingClabe(host), cookies: [await startSession(host.id), deviceCookie(host, secure())] };
 }
 
 const WRONG_USER_LOGIN = 'Usuario o contraseña incorrectos.';
 
 /** Restaurantes: entrar con usuario y contraseña. Mismos frenos que el PIN (por IP, por usuario y bloqueo de la cuenta). */
-export async function loginHostWithPassword(req: Request, input: { username: string; password: string }): Promise<{ host: Host; cookie: string }> {
+export async function loginHostWithPassword(req: Request, input: { username: string; password: string }): Promise<{ host: Host; cookies: string[] }> {
   const username = normalizeUsername(input.username ?? '').slice(0, 60);
-  const ip = clientIpHash(req);
-  await enforce([
-    { key: `login:ip:${ip}`, max: 20, windowSec: 15 * MIN },
-    { key: `login:user:${username}`, max: MAX_FAILED_LOGINS + 3, windowSec: LOCK_MINUTES * MIN },
-  ], `Demasiados intentos. Espera ${LOCK_MINUTES} minutos e intenta de nuevo.`);
-
+  await enforceLoginIp(req);
   const { data } = isValidUsername(username)
     ? await db().from('hosts').select('*').eq('username', username).maybeSingle()
     : { data: null };
   const host = data as Host | null;
+  const trusted = await enforceLoginAccount(req, host, `login:user:${username}`);
   // Siempre se calcula el scrypt (aunque el usuario no exista) para no revelar cuentas por el tiempo de respuesta.
   const ok = verifyPassword(String(input.password ?? '').slice(0, 128), host?.password_hash);
   if (!host || !host.password_hash) throw new HttpError(401, WRONG_USER_LOGIN);
-  if (host.locked_until && new Date(host.locked_until) > new Date()) {
+  if (!trusted && host.locked_until && new Date(host.locked_until) > new Date()) {
     throw new HttpError(429, `Demasiados intentos. Espera ${LOCK_MINUTES} minutos e intenta de nuevo.`);
   }
   if (!ok) {
-    await db().rpc('register_failed_login', { p_host: host.id, p_max: MAX_FAILED_LOGINS, p_lock_minutes: LOCK_MINUTES });
+    if (!trusted) await db().rpc('register_failed_login', { p_host: host.id, p_max: MAX_FAILED_LOGINS, p_lock_minutes: LOCK_MINUTES });
     throw new HttpError(401, WRONG_USER_LOGIN);
   }
-  await db().from('hosts').update({ failed_logins: 0, locked_until: null }).eq('id', host.id);
-  return { host: await applyPendingClabe(host), cookie: await startSession(host.id) };
+  if (!trusted) await db().from('hosts').update({ failed_logins: 0, locked_until: null }).eq('id', host.id);
+  return { host: await applyPendingClabe(host), cookies: [await startSession(host.id), deviceCookie(host, secure())] };
 }
 
 /**
@@ -333,7 +345,7 @@ export async function saveHostClabe(req: Request, host: Host, input: { clabe: st
   if (!isValidClabe(clabe)) throw new HttpError(400, 'La CLABE no es válida. Revisa los 18 dígitos.');
   if (!holder) throw new HttpError(400, 'Escribe el nombre del titular de la cuenta.');
   // Restaurante verificado con el centavo por QR: solo puede guardar la CLABE desde la que pagó.
-  if (host.kind === 'restaurant' && host.verified_via === 'clabe_qr' && host.verified_clabe_hash && clabeHash(clabe) !== host.verified_clabe_hash) {
+  if (host.kind === 'restaurant' && host.verified_via === 'clabe_qr' && clabeHash(clabe) !== host.verified_clabe_hash) {
     throw new HttpError(400, 'Esa no es la CLABE que verificaste con el centavo. Escribe la misma cuenta desde la que pagaste el QR, o verifica la nueva.');
   }
   // Restaurante con RFC de persona moral (12) → cuenta de empresa; si no, persona física.
@@ -460,4 +472,11 @@ export async function setTables(host: Host, count: number): Promise<Host> {
   const { data, error } = await db().from('hosts').update({ tables_count: n }).eq('id', host.id).select('*').single();
   if (error) throw error;
   return data as Host;
+}
+
+/** Rutas de los QR fijos: cada mesa lleva su clave, para que nadie abra cuentas ajenas cambiando el número. */
+export function tableLinks(host: Host): Array<{ n: number; path: string }> {
+  if (host.kind !== 'restaurant' || !host.slug || !host.table_secret) return [];
+  return Array.from({ length: host.tables_count }, (_, i) => i + 1)
+    .map((n) => ({ n, path: `/mesa/${host.slug}/${n}?k=${tableKey(host.table_secret!, String(n))}` }));
 }

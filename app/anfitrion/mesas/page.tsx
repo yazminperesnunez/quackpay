@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import SaveImageButton from '@/components/SaveImageButton';
 import QRCode from 'qrcode';
+import { getJson } from '@/lib/client';
 
 /** Hoja imprimible con el QR fijo de cada mesa del restaurante. */
 export default function MesasQr() {
@@ -17,9 +18,9 @@ export default function MesasQr() {
   useEffect(() => {
     if (!host?.slug || host.kind !== 'restaurant') return;
     const origin = window.location.origin;
-    Promise.all(Array.from({ length: host.tablesCount }, (_, i) => i + 1).map(async (n) => ({
-      n, src: await QRCode.toDataURL(`${origin}/mesa/${host.slug}/${n}`, { errorCorrectionLevel: 'M', margin: 2, width: 480 }),
-    }))).then(setQrs).catch(() => setQrs([]));
+    getJson<{ tables: Array<{ n: number; path: string }> }>('/api/host/tables').then(({ tables }) => Promise.all(tables.map(async ({ n, path }) => ({
+      n, src: await QRCode.toDataURL(`${origin}${path}`, { errorCorrectionLevel: 'M', margin: 2, width: 480 }),
+    })))).then(setQrs).catch(() => setQrs([]));
   }, [host]);
 
   if (host === undefined) return <main className="center muted" style={{ paddingTop: 80 }}>Cargando…</main>;
@@ -32,6 +33,7 @@ export default function MesasQr() {
       <div className="no-print">
         <h1>QR de las mesas</h1>
         <p className="muted">Imprímelos y pega cada uno en su mesa. Siempre abren la cuenta abierta de esa mesa. En iPhone, «Imprimir» también deja guardarlos como PDF; o usa «Guardar» en cada mesa.</p>
+        <p className="notice small">Si imprimiste tus QR antes del 15 de diciembre de 2026, cámbialos por estos: los anteriores ya no abren la cuenta.</p>
         <div className="row">
           <button className="btn" onClick={() => window.print()}>Imprimir</button>
           <Link className="btn secondary" href="/anfitrion">Volver</Link>

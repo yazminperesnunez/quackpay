@@ -4,19 +4,23 @@
   "private": true,
   "description": "QuackPay: divide la cuenta o la renta y cobra con CoDi (pey), sin hacerte pato. Proyecto de hackatón.",
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "node scripts/copy-vendor.mjs && next dev",
+    "build": "node scripts/copy-vendor.mjs && next build",
     "start": "next start",
-    "test": "node --test tests/logic.test.ts",
+    "test": "node --test tests/logic.test.ts tests/security.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.57.0",
+    "@tesseract.js-data/spa": "1.0.0",
     "next": "^15.5.0",
     "qrcode": "^1.5.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "server-only": "^0.0.1"
+    "server-only": "^0.0.1",
+    "tesseract.js": "5.1.1",
+    "tesseract.js-core": "5.1.1",
+    "three": "0.170.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

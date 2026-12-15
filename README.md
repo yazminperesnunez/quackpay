@@ -75,10 +75,19 @@ Organizador paga la cuenta → 📸 foto del ticket → la IA lee los platillos
 - Al registrarse en **/anfitrion**, el anfitrión elige **Persona** o **Restaurante** (RFC opcional; con RFC de persona moral la cuenta se registra como empresa).
 - El restaurante abre la **cuenta de una mesa**: foto del ticket impreso, **foto de la comanda escrita a mano** (IA), **Pegar lista** o captura. El restaurante **no es participante ni paga nada**.
 - El restaurante **verifica su cuenta pagando $0.01 por QR desde su propia CLABE** (no depende del celular del encargado).
-- Cada comensal escanea el **QR fijo de su mesa** (`/mesa/<slug>/<mesa>`, hoja imprimible en `/anfitrion/mesas`), marca lo suyo, **elige su propina (voluntaria)** y paga con CoDi **directo a la CLABE del restaurante**.
+- Cada comensal escanea el **QR fijo de su mesa** (`/mesa/<slug>/<mesa>?k=<clave>`, hoja imprimible en `/anfitrion/mesas`), marca lo suyo, **elige su propina (voluntaria)** y paga con CoDi **directo a la CLABE del restaurante**.
 - Cuando entre todos cubren la cuenta, **la mesa se cierra sola**. Si alguien no pagó, el mesero cierra y lo que falta se reparte entre quienes no han pagado.
 - El mesero ve en vivo quién marcó y quién pagó cada platillo, con aviso "💸 Ana te pagó".
 - Migración: `supabase/migrations/20261207_restaurantes.sql`.
+
+## Seguridad
+
+- **Platillos compartidos:** nadie marca más porciones que las del ticket, y no se pueden bajar las porciones con las que otra persona ya apartó su parte (`set_claim`). Quien organiza puede corregir errores.
+- **Renta:** cada roomie entra con su **liga personal**; el enlace general no da acceso a nadie. El cobro automático se activa cuando ese celular aprueba el primer cobro en su banco.
+- **Restaurantes:** la CLABE solo se verifica si el centavo salió de esa misma cuenta, y cada QR de mesa lleva su propia clave.
+- **Inicio de sesión:** los intentos fallidos de un extraño no bloquean los celulares que ya habían entrado a la cuenta.
+- **CSP con nonce**, sin CDN externos: el lector de tickets y el pato 3D se sirven desde `/vendor` (`scripts/copy-vendor.mjs`).
+- Migración: `supabase/migrations/20261215_endurecimiento.sql`. Aplícala **antes** de desplegar este código.
 
 ## Ponerlo a correr (15 minutos)
 
@@ -127,7 +136,6 @@ npm run typecheck
 ```
 
 ## Siguientes pasos (fuera del MVP)
-- Token por participante, para que nadie pague o marque "a nombre de otro".
 - Cola para webhooks (BullMQ, Inngest o QStash) y conciliación programada (`reconcile` del skill de pey).
 - Recordatorios automáticos y renta recurrente cada mes.
 - Tanda digital (revisar antes el tema legal y fiscal).

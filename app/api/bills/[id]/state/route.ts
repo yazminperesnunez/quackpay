@@ -22,9 +22,10 @@ export const GET = handle(async (req: Request, { params }: Ctx) => {
     db().from('bills').select('*').eq('id', id).maybeSingle(),
     db().from('items').select('*').eq('bill_id', id).order('position'),
     db().from('participants').select(PARTICIPANT_COLS).eq('bill_id', id).order('created_at'),
-    db().from('claims').select('participant_id, item_id, bill_id, weight, locked_cents').eq('bill_id', id),
+    db().from('claims').select('participant_id, item_id, bill_id, weight, locked_cents, min_weight').eq('bill_id', id),
   ]);
-  if (v.error) throw v.error;
+  const failed = v.error ?? i.error ?? p.error ?? c.error;
+  if (failed) throw failed;
   if (!v.data) throw new HttpError(404, 'No encontramos este cobro.');
   const participants = ((p.data ?? []) as Array<Record<string, unknown>>).map(({ secret_hash, ...rest }) => ({ ...rest, claimed: Boolean(secret_hash) }));
   return Response.json({ bill: v.data, items: i.data ?? [], participants, claims: c.data ?? [] }, { headers: { 'Cache-Control': 'no-store' } });

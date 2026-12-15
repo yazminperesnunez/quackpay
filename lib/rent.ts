@@ -49,11 +49,33 @@ export async function createRentSchedule(
   return sched.id as string;
 }
 
-/** El roomie aceptó: "cóbrame automático cada mes a este número". */
-export async function saveAutoConsent(scheduleId: string, name: string, phone: string) {
-  const { error } = await db().from('rent_members')
-    .update({ phone, auto_consent_at: new Date().toISOString() })
+/**
+ * El roomie pidió "cóbrame automático cada mes a este número". Todavía NO queda activo: se activa en confirmAutoConsent,
+ * cuando ese mismo celular aprueba el cobro en su banco. Así nadie puede apuntar el celular de otra persona.
+ * phone null = esta vez no lo pidió: se olvida una solicitud que no se llegó a confirmar.
+ */
+export async function requestAutoConsent(scheduleId: string, name: string, phone: string | null) {
+  let q = db().from('rent_members').update({ phone, auto_consent_at: null })
     .eq('schedule_id', scheduleId).eq('name', name).eq('is_organizer', false);
+  // Si ya lo tenía activo con ese mismo número, se queda activo.
+  q = phone ? q.or(`auto_consent_at.is.null,phone.neq.${phone}`) : q.is('auto_consent_at', null);
+  const { error } = await q;
+  if (error) throw error;
+}
+
+/** Se pagó un cobro push de renta: si fue al celular que pidió el cobro automático, queda activo. */
+export async function confirmAutoConsent(participantId: string, chargeId: string | null | undefined) {
+  if (!chargeId) return;
+  const { data: charge } = await db().from('charges').select('phone_last4, covered_by, bill_id')
+    .eq('id', chargeId).eq('participant_id', participantId).maybeSingle();
+  if (!charge?.phone_last4 || charge.covered_by) return; // QR, o lo pagó otra persona
+  const [{ data: bill }, { data: person }] = await Promise.all([
+    db().from('bills').select('series_id').eq('id', charge.bill_id).maybeSingle(),
+    db().from('participants').select('name').eq('id', participantId).maybeSingle(),
+  ]);
+  if (!bill?.series_id || !person) return;
+  const { error } = await db().from('rent_members').update({ auto_consent_at: new Date().toISOString() })
+    .eq('schedule_id', bill.series_id).eq('name', person.name).is('auto_consent_at', null).like('phone', `%${charge.phone_last4}`);
   if (error) throw error;
 }
 
@@ -126,9 +148,16 @@ export async function runRentPeriod(scheduleId: string, period: string, opts: { 
       host_id: secrets.host_id ?? null,
     });
     if (e4) throw e4;
+    // Cada roomie entra al mes nuevo con el mismo acceso que ya tenía: no hay que volver a reclamar su lugar.
+    const { data: previous, error: e6 } = await db().from('bills').select('id').eq('series_id', scheduleId).neq('id', newId)
+      .order('period', { ascending: false }).limit(1).maybeSingle();
+    if (e6) throw e6;
+    const { data: seats, error: e7 } = await db().from('participants').select('name, secret_hash').eq('bill_id', previous?.id ?? sched.source_bill_id);
+    if (e7) throw e7;
+    const access = new Map((seats ?? []).map((s) => [s.name as string, s.secret_hash as string | null]));
     const { data: participants, error: e5 } = await db().from('participants').insert(members.map((m) => {
       const paid = m.is_organizer || m.amount_cents === 0;
-      return { bill_id: newId, name: m.name, is_organizer: m.is_organizer, amount_cents: m.amount_cents, status: paid ? 'paid' : 'pending', paid_at: paid ? now : null };
+      return { bill_id: newId, name: m.name, is_organizer: m.is_organizer, amount_cents: m.amount_cents, status: paid ? 'paid' : 'pending', paid_at: paid ? now : null, secret_hash: access.get(m.name) ?? null };
     })).select('id, name, is_organizer, amount_cents');
     if (e5) throw e5;
 

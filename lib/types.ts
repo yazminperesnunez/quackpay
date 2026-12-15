@@ -53,6 +53,7 @@ export interface Claim {
   bill_id: string;
   weight: number;
   locked_cents: number | null; // porción congelada de ese platillo
+  min_weight?: number | null;  // alguien ya congeló contando con estas porciones: no se pueden bajar
 }
 
 export interface ReceiptItem {

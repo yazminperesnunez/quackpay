@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ApiError, adminKey, creds, getJson, meKey, meTokenKey, post, rememberMe, seriesAdminKey, seriesNameKey, store } from '@/lib/client';
+import { ApiError, adminKey, creds, getJson, meKey, meTokenKey, post, readInvite, rememberMe, seriesAdminKey, seriesNameKey, seriesTokenKey, store } from '@/lib/client';
 import { formatCents } from '@/lib/money';
 import { computeLockShare, splitBill } from '@/lib/split';
 import { newlyPaid, playKaching, unlockAudio, vibrate } from '@/lib/notify';
@@ -17,6 +17,7 @@ import TipPicker from './TipPicker';
 import ItemPicker from './ItemPicker';
 import PayPanel from './PayPanel';
 import ShareCard from './ShareCard';
+import InviteCard from './InviteCard';
 import ReceivingPanel from './ReceivingPanel';
 import CompleteCard from './CompleteCard';
 import ComprobanteCard from './ComprobanteCard';
@@ -45,20 +46,24 @@ export default function BillView({ id }: { id: string }) {
   const [cashBusy, setCashBusy] = useState(false);
   const [cashError, setCashError] = useState<string | null>(null);
 
-  const claiming = useRef(false);
+  const [invites, setInvites] = useState<Record<string, string> | null>(null); // ligas personales (solo quien organiza)
 
-  /** "Soy yo": reclama un lugar creado por el organizador (renta) y guarda el token en este celular. */
-  const claim = useCallback(async (participantId: string, silent = false): Promise<boolean> => {
+  const claiming = useRef(false);
+  const freshToken = useRef(false); // acabo de entrar con mi liga: este token reemplaza al guardado de la serie
+
+  /** "Soy yo": entra a un lugar creado por el organizador (renta) con la liga personal y guarda el token en este celular. */
+  const claim = useCallback(async (participantId: string, silent = false, invite?: string): Promise<boolean> => {
     if (claiming.current) return false;
     claiming.current = true;
     try {
-      const r = await post<{ participantId: string; participantToken: string }>(`/api/bills/${id}/participants/${participantId}/claim`, {}, creds(id));
+      const r = await post<{ participantId: string; participantToken: string }>(`/api/bills/${id}/participants/${participantId}/claim`, { invite }, creds(id));
+      freshToken.current = true;
       rememberMe(id, r.participantId, r.participantToken);
       setMe(r.participantId);
       return true;
     } catch (e) {
       if (!silent) window.alert((e as Error).message);
-      if (e instanceof ApiError && e.status === 409 && store.get(meKey(id)) === participantId) { store.remove(meKey(id)); setMe(null); }
+      if (e instanceof ApiError && (e.status === 403 || e.status === 404) && store.get(meKey(id)) === participantId) { store.remove(meKey(id)); setMe(null); }
       return false;
     } finally { claiming.current = false; }
   }, [id]);
@@ -73,22 +78,32 @@ export default function BillView({ id }: { id: string }) {
       return;
     }
     // Renta mensual: el organizador entra a cualquier mes con su mismo token, y cada roomie
-    // queda reconocido por su nombre en los meses siguientes (reclamando su lugar del mes).
+    // queda reconocido en los meses siguientes: el mes nuevo conserva el acceso (token) del anterior.
     const series = d.bill.series_id;
     if (series) {
       const seriesAdmin = store.get(seriesAdminKey(series));
       if (seriesAdmin && !store.get(adminKey(id))) { store.set(adminKey(id), seriesAdmin); setAdmin(seriesAdmin); }
       const myName = store.get(seriesNameKey(series));
-      if (myName && !store.get(meKey(id))) {
-        const match = d.participants.find((x) => x.name === myName && !x.is_organizer);
-        if (match && !match.claimed) void claim(match.id, true);
+      const myToken = store.get(seriesTokenKey(series));
+      if (myName && myToken && !store.get(meKey(id)) && !claiming.current && !readInvite()) {
+        const match = d.participants.find((x) => x.name === myName && !x.is_organizer && x.claimed);
+        if (match) {
+          claiming.current = true;
+          try {
+            await getJson(`/api/bills/${id}/rent?participantId=${match.id}`, { 'x-participant-token': myToken });
+            rememberMe(id, match.id, myToken); setMe(match.id);
+          } catch (e) {
+            // Ese acceso ya pasó a otro celular: hay que volver a abrir la liga personal.
+            if (e instanceof ApiError && e.status === 401) { store.remove(seriesTokenKey(series)); store.remove(seriesNameKey(series)); }
+          } finally { claiming.current = false; }
+        }
       }
     }
-    // Versión anterior (sin token): si mi lugar sigue libre, lo reclamo; si no, olvido ese "yo".
+    // Versión anterior (sin token): quien organiza recupera su lugar; los demás entran con su liga personal.
     const savedMe = store.get(meKey(id));
     if (savedMe && !store.get(meTokenKey(id))) {
       const p = d.participants.find((x) => x.id === savedMe);
-      if (p && !p.claimed) void claim(p.id, true);
+      if (p && !p.claimed && store.get(adminKey(id))) void claim(p.id, true);
       else if (!store.get(adminKey(id))) { store.remove(meKey(id)); setMe(null); }
     }
     setData(d);
@@ -98,12 +113,37 @@ export default function BillView({ id }: { id: string }) {
     setMe(store.get(meKey(id)));
     setAdmin(store.get(adminKey(id)));
     load();
+    // Liga personal (/v/<id>#i=…): entra directo a tu lugar. Quien organiza puede abrirla para revisarla sin quitarle el lugar a nadie.
+    const invite = readInvite();
+    if (invite && !store.get(adminKey(id)) && !(store.get(meKey(id)) === invite.participantId && store.get(meTokenKey(id)))) {
+      void claim(invite.participantId, false, invite.code).then((ok) => { if (ok) load(); });
+    }
     // Se actualiza solo cada 3 s mientras la pantalla está visible (alguien se une, marca o paga).
     const tick = () => { if (document.visibilityState === 'visible') load(); };
     const timer = setInterval(tick, 3_000);
     document.addEventListener('visibilitychange', tick);
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', tick); };
-  }, [id, load]);
+  }, [id, load, claim]);
+
+  // Ligas personales para que quien organiza se las mande a cada roomie.
+  const isRent = data?.bill.kind === 'renta';
+  useEffect(() => {
+    if (!admin || !isRent) return;
+    getJson<{ invites: Record<string, string> }>(`/api/bills/${id}/invites`, { 'x-admin-token': admin })
+      .then((r) => setInvites(r.invites)).catch(() => setInvites(null));
+  }, [id, admin, isRent]);
+
+  // Renta mensual: guardo mi acceso para que los meses siguientes me reconozcan en este celular.
+  useEffect(() => {
+    const series = data?.bill.series_id;
+    const person = data?.participants.find((p) => p.id === me && !p.is_organizer);
+    const token = store.get(meTokenKey(id));
+    if (!series || !person || !token) return;
+    if (!freshToken.current && store.get(seriesTokenKey(series))) return;
+    store.set(seriesNameKey(series), person.name);
+    store.set(seriesTokenKey(series), token);
+    freshToken.current = false;
+  }, [id, data, me]);
 
   // Día de cobro de la renta mensual (para ofrecer "cóbrame automático" al pagar).
   const seriesId = data?.bill.series_id ?? null;
@@ -161,17 +201,8 @@ export default function BillView({ id }: { id: string }) {
     return () => window.removeEventListener('pointerdown', onFirstTouch);
   }, []);
 
-  const rememberSeriesName = (participantId: string) => {
-    const series = data?.bill.series_id;
-    const name = data?.participants.find((p) => p.id === participantId)?.name;
-    if (series && name) store.set(seriesNameKey(series), name);
-  };
   /** Se unió con su nombre: el servidor ya le dio su token. */
   const joined = (participantId: string, token: string) => { rememberMe(id, participantId, token); setMe(participantId); };
-  /** Tocó su nombre en "¿Quién eres?": reclama ese lugar. */
-  const chooseMe = async (participantId: string) => {
-    if (await claim(participantId)) { rememberSeriesName(participantId); load(); }
-  };
 
   if (notFound) {
     return <main className="center"><h1>No encontramos este cobro</h1><Link href="/" className="btn">Ir al inicio</Link></main>;
@@ -244,7 +275,7 @@ export default function BillView({ id }: { id: string }) {
 
       {bill.status === 'collecting' && (
         <>
-          {!mine && !isAdmin && <WhoAreYou participants={participants} onChoose={chooseMe} />}
+          {!mine && !isAdmin && <NeedsLink bill={bill} />}
           {mine && !mine.is_organizer && mine.status !== 'paid' && (
             <PayPanel billId={id} participant={mine} monthlyDay={bill.series_id ? monthlyDay : null} />
           )}
@@ -262,7 +293,7 @@ export default function BillView({ id }: { id: string }) {
 
       {isAdmin && bill.status !== 'complete' && (
         <>
-          {bill.status !== 'selecting' && <ShareCard bill={bill} />}
+          {bill.status !== 'selecting' && (bill.kind === 'renta' ? <InviteCard bill={bill} participants={participants} invites={invites} /> : <ShareCard bill={bill} />)}
           <ReceivingPanel billId={id} adminToken={admin!} />
         </>
       )}
@@ -318,7 +349,7 @@ export default function BillView({ id }: { id: string }) {
                   <PayPanel billId={id} participant={mine} forTarget={coverTarget} onCancel={() => setCoverId(null)} />
                 </div>
               )}
-              {isAdmin && bill.status === 'collecting' && !p.is_organizer && p.status !== 'paid' && (p.amount_cents ?? 0) > 0 && (
+              {isAdmin && bill.status === 'collecting' && bill.kind !== 'renta' && !p.is_organizer && p.status !== 'paid' && (p.amount_cents ?? 0) > 0 && (
                 <div style={{ width: '100%', textAlign: 'right' }}>
                   <a className="small" target="_blank" rel="noreferrer"
                     href={`https://wa.me/?text=${encodeURIComponent(`${p.name}, te toca poner ${formatCents((p.amount_cents ?? 0) - (p.paid_cents ?? 0))} de ${bill.title} 🦆 Liquida aquí en 10 seg sin hacerte pato: ${typeof window !== 'undefined' ? window.location.origin : ''}/v/${id}`)}`}>
@@ -486,6 +517,7 @@ function Selecting({ bill, items, participants, claims, mine, adminToken, onJoin
           {participants.length < (restaurant ? 1 : 2) && (
             <p className="small muted center">{restaurant ? 'Que los comensales escaneen el QR de la mesa.' : 'Comparte el QR para que se unan tus amigos.'}</p>
           )}
+          <FixClaims bill={bill} items={items} participants={participants} claims={claims} onChange={reload} />
           {error && <p className="error">{error}</p>}
         </div>
       )}
@@ -531,20 +563,52 @@ function Selecting({ bill, items, participants, claims, mine, adminToken, onJoin
   );
 }
 
-function WhoAreYou({ participants, onChoose }: { participants: Participant[]; onChoose: (id: string) => void }) {
-  const pending = participants.filter((p) => !p.is_organizer && p.status !== 'paid');
-  if (pending.length === 0) return null;
+/** Cuenta ya cerrada (o renta) abierta desde un celular que no reconocemos. */
+function NeedsLink({ bill }: { bill: Bill }) {
   return (
     <div className="card stack">
-      <h2>¿Quién eres?</h2>
-      {pending.map((p) => (
-        <button key={p.id} className="action" disabled={p.claimed} onClick={() => onChoose(p.id)} style={p.claimed ? { opacity: 0.55 } : undefined}>
-          <Avatar name={p.name} size={40} />
-          <span><span className="t">{p.name}</span><span className="d">{p.claimed ? 'Ya entró desde su celular' : `Le toca ${formatCents(p.amount_cents ?? 0)}`}</span></span>
-          {!p.claimed && <Icon name="chevron" className="go" />}
-        </button>
-      ))}
+      <h2 style={{ margin: 0 }}>{bill.kind === 'renta' ? 'Abre tu liga personal' : '¿Ya habías entrado?'}</h2>
+      <p className="small muted" style={{ margin: 0 }}>
+        {bill.kind === 'renta'
+          ? <>Cada roomie paga desde la liga que {bill.organizer_name} le mandó, para que nadie entre en el lugar de otro. Si no la tienes, pídesela.</>
+          : <>Abre la cuenta desde el mismo celular y navegador con el que marcaste tus platillos. Si no puedes, pide a alguien de la mesa que pague tu parte.</>}
+      </p>
     </div>
+  );
+}
+
+/** Quien organiza corrige un platillo marcado por error que su dueño ya no puede quitar (otra persona ya pagó contando con él). */
+function FixClaims({ bill, items, participants, claims, onChange }: {
+  bill: Bill; items: Item[]; participants: Participant[]; claims: Claim[]; onChange: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const stuck = claims.filter((c) => Number(c.min_weight ?? 0) > 0 && !participants.find((p) => p.id === c.participant_id)?.locked_at);
+  if (stuck.length === 0) return null;
+  async function release(c: Claim, who: string, what: string) {
+    if (!window.confirm(`¿Quitarle «${what}» a ${who}? Lo que falte por pagar de ese platillo quedará sin dueño.`)) return;
+    setBusy(true); setError(null);
+    try {
+      await post(`/api/bills/${bill.id}/claims`, { participantId: c.participant_id, itemId: c.item_id, release: true }, creds(bill.id));
+      onChange();
+    } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  }
+  return (
+    <details>
+      <summary className="small muted" style={{ cursor: 'pointer' }}>¿Alguien marcó un platillo por error?</summary>
+      <p className="small muted" style={{ margin: '8px 0 0' }}>Otra persona ya apartó su parte de estos platillos, por eso solo tú puedes quitarlos.</p>
+      <ul className="people small" style={{ marginTop: 0 }}>
+        {stuck.map((c) => {
+          const who = participants.find((p) => p.id === c.participant_id)?.name ?? '¿?';
+          const what = items.find((i) => i.id === c.item_id)?.name ?? 'Platillo';
+          return (
+            <li key={`${c.participant_id}-${c.item_id}`}><span>{who} · {what}</span>
+              <button className="btn ghost small-btn" disabled={busy} onClick={() => release(c, who, what)}>Quitar</button></li>
+          );
+        })}
+      </ul>
+      {error && <p className="error">{error}</p>}
+    </details>
   );
 }
 

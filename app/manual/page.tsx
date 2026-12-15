@@ -62,11 +62,11 @@ const SECTIONS: Section[] = [
         { t: 'Escribe los datos', d: 'La renta total, el concepto y tu nombre.' },
         { t: 'Agrega a tus roomies', d: 'La app muestra cuánto paga cada quien, parejo entre todos, tú incluida.' },
         { t: 'Elige el día de cobro', d: <>Deja marcado <b>Que se cobre sola cada mes</b> y elige el día (del 1 al 28).</> },
-        { t: 'Comparte', d: <>Toca <b>Crear cobro y compartir</b> y manda la liga o el QR.</> },
+        { t: 'Comparte', d: <>Toca <b>Crear cobro y compartir</b> y manda a cada roomie su liga personal.</> },
         { t: 'Contrólalo cuando quieras', d: <>Puedes <b>pausar</b>, <b>reanudar</b> o <b>cobrar el siguiente mes ahora</b>.</> },
       ] },
       { label: 'Si eres roomie', steps: [
-        { t: 'Paga tu parte', d: 'Abre la liga, elige tu nombre y paga con CoDi.' },
+        { t: 'Paga tu parte', d: 'Abre tu liga personal y paga con CoDi. Los meses siguientes ese celular ya te reconoce.' },
         { t: 'Activa el cobro automático', d: <>Al pagar, acepta <b>cóbrame automático cada mes</b>. El día de cobro te llega el aviso a tu banco y solo lo apruebas.</> },
         { t: 'Apágalo si quieres', d: 'Los meses siguientes pagas con la liga.' },
       ] },

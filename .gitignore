@@ -7,3 +7,6 @@ out/
 *.tsbuildinfo
 .vercel
 .DS_Store
+
+# librerías copiadas por scripts/copy-vendor.mjs
+/public/vendor

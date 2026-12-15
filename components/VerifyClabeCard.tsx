@@ -11,6 +11,7 @@ import HelpTip from './HelpTip';
 type State =
   | { status: 'verified'; clabeLast4: string; matched: boolean }
   | { status: 'mismatch'; clabeLast4: string; paidLast4: string | null }
+  | { status: 'unreadable'; clabeLast4: string }
   | { status: 'pending' };
 
 /**
@@ -27,7 +28,6 @@ export default function VerifyClabeCard({ onVerified, optional }: {
   const [demo, setDemo] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [matched, setMatched] = useState(true);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const last4 = clabe.slice(-4);
 
@@ -35,10 +35,13 @@ export default function VerifyClabeCard({ onVerified, optional }: {
 
   const apply = (r: State) => {
     if (r.status === 'verified') {
-      stop(); setMatched(r.matched); setStep('done'); setTimeout(() => onVerified(clabe), 1800);
+      stop(); setStep('done'); setTimeout(() => onVerified(clabe), 1800);
     } else if (r.status === 'mismatch') {
       stop(); setStep('idle'); setQr(null);
       setError(`El centavo se pagó desde otra cuenta${r.paidLast4 ? ` (terminada en ${r.paidLast4})` : ''}, no desde la ···${r.clabeLast4}. Págalo desde la app del banco de la cuenta donde quieres recibir, o escribe esa otra CLABE.`);
+    } else if (r.status === 'unreadable') {
+      stop(); setStep('idle'); setQr(null);
+      setError('Recibimos tu centavo, pero tu banco no nos dijo desde qué cuenta salió, así que no pudimos comprobar que es tuya. Intenta otra vez; si vuelve a pasar, escríbenos.');
     }
   };
 
@@ -78,7 +81,7 @@ export default function VerifyClabeCard({ onVerified, optional }: {
           <Duck3D mood="celebrate" size={150} />
           <h2 style={{ margin: 0 }}>¡Cuenta verificada!</h2>
           <p className="small muted" style={{ margin: 0 }}>
-            {matched ? <>El centavo salió de la CLABE ···{last4}: la cuenta es del restaurante.</> : <>Recibimos tu centavo. Ya puedes guardar tu CLABE.</>}
+            El centavo salió de la CLABE ···{last4}: la cuenta es del restaurante.
           </p>
         </div>
       ) : step === 'qr' && qr ? (

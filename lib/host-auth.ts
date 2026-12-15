@@ -1,6 +1,6 @@
 // Credenciales del anfitrión: celular + PIN de 6 dígitos (hash scrypt) y sesión con token aleatorio
 // guardado solo como hash. Sin dependencias: node:crypto.
-import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 
 export const HOST_COOKIE = 'quackpay_host';
 export const SESSION_DAYS = 30; // también vence del lado del servidor (host_sessions.expires_at)
@@ -8,7 +8,18 @@ export const MAX_FAILED_LOGINS = 5;
 export const LOCK_MINUTES = 15;
 
 export const isValidPhone = (s: string) => /^[0-9]{10}$/.test(s);
-export const isValidPin = (s: string) => /^[0-9]{6}$/.test(s) && !/^(\d)\1{5}$/.test(s) && !['123456', '654321', '012345'].includes(s);
+
+/** PIN nuevo: 6 dígitos que no sigan un patrón (111111, 123456, 246802, 112233, 121212, 123123, 111222, 123321…). */
+export function isValidPin(s: string): boolean {
+  if (!/^[0-9]{6}$/.test(s)) return false;
+  const d = [...s].map(Number);
+  const step = (d[1] - d[0] + 10) % 10;
+  if (d.every((x, i) => i === 0 || (x - d[i - 1] + 10) % 10 === step)) return false; // mismo salto: iguales, escaleras
+  if (/^(\d\d)\1\1$/.test(s) || /^(\d{3})\1$/.test(s)) return false;              // 121212, 123123
+  if (/^(\d)\1(\d)\2(\d)\3$/.test(s) || /^(\d)\1\1(\d)\2\2$/.test(s)) return false; // 112233, 111222
+  if (s === [...s].reverse().join('')) return false;                                // 123321
+  return new Set(d).size > 2;                                                       // 100000, 112112
+}
 
 /** Hash fijo para comparar aunque el celular no exista (mismo tiempo de respuesta: no revela cuentas). */
 export const DUMMY_PIN_HASH = 'scrypt$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
@@ -45,6 +56,29 @@ export function sessionCookie(token: string, secure: boolean): string {
 }
 
 export const clearSessionCookie = (secure: boolean) => `${HOST_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure ? '; Secure' : ''}`;
+
+// ───────── Celulares conocidos ─────────
+// Al entrar se deja una cookie firmada que dice "este celular ya entró a esta cuenta". No da acceso (sigue pidiendo el PIN o
+// la contraseña): solo evita que los intentos fallidos de un extraño bloqueen a su dueño.
+// La firma usa el hash del PIN/contraseña como llave: al cambiarlos, las cookies viejas dejan de valer.
+export const DEVICE_COOKIE = 'quackpay_device';
+const DEVICE_DAYS = 180;
+interface DeviceHost { id: string; pin_hash: string; password_hash: string | null }
+const signDevice = (h: DeviceHost, nonce: string) =>
+  createHmac('sha256', `device:${h.pin_hash}:${h.password_hash ?? ''}`).update(`${h.id}.${nonce}`).digest('base64url');
+
+export function deviceCookie(h: DeviceHost, secure: boolean): string {
+  const nonce = randomBytes(12).toString('base64url');
+  return `${DEVICE_COOKIE}=${h.id}.${nonce}.${signDevice(h, nonce)}; Path=/api/host; HttpOnly; SameSite=Lax; Max-Age=${DEVICE_DAYS * 86400}${secure ? '; Secure' : ''}`;
+}
+
+/** Identificador del celular si la cookie es válida para esa cuenta; si no, null. */
+export function trustedDevice(value: string | null, h: DeviceHost): string | null {
+  const [hostId, nonce, sig] = (value ?? '').split('.');
+  if (!nonce || !sig || hostId !== h.id) return null;
+  const a = Buffer.from(sig); const b = Buffer.from(signDevice(h, nonce));
+  return a.length === b.length && timingSafeEqual(a, b) ? nonce : null;
+}
 
 // ───────── Restaurantes: usuario + contraseña ─────────
 // scrypt con costo alto (N=2^15, r=8): ~100 ms por intento en el servidor, con sal aleatoria por cuenta.

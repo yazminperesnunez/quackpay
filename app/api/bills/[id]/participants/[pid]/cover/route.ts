@@ -4,6 +4,7 @@ import { createCodiCharge } from '@/lib/charges';
 import { coverableTarget } from '@/lib/cover';
 import { getBill } from '@/lib/bills';
 import { requireParticipant } from '@/lib/participant-auth';
+import { enforcePushTarget } from '@/lib/push-guard';
 import { DAY, HOUR, clientIpHash, enforce } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
@@ -37,6 +38,7 @@ export const POST = handle(async (req: Request, { params }: Ctx) => {
   await enforce(rules, 'Se enviaron demasiados cobros. Espera un rato o paga con el QR.');
 
   if (method === 'pn') {
+    await enforcePushTarget(payer.id, phone);
     await enforce([{ key: `charge:participant:${target.id}`, max: 1, windowSec: PUSH_COOLDOWN_SEC }],
       'Ya se envió un cobro por esta parte. Revisa la app de tu banco; si no llegó, intenta en un minuto.');
     const since = new Date(Date.now() - PUSH_COOLDOWN_SEC * 1000).toISOString();

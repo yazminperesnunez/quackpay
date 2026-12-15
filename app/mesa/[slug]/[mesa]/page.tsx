@@ -2,20 +2,39 @@ import { redirect } from 'next/navigation';
 import { DuckMark } from '@/components/Logo';
 import Link from 'next/link';
 import { db } from '@/lib/supabase-server';
+import { isTableKey } from '@/lib/derived-keys';
 
 export const dynamic = 'force-dynamic';
 
 /**
  * QR fijo pegado en la mesa: siempre abre la cuenta abierta de esa mesa.
- * /mesa/tacos-el-guero-x7k2/4 → /v/<id de la cuenta abierta de la mesa 4>
+ * /mesa/tacos-el-guero-x7k2/4?k=<clave> → /v/<id de la cuenta abierta de la mesa 4>
+ * La clave solo está en el QR impreso: sin ella no se dice ni si la mesa está ocupada.
  */
-export default async function Mesa({ params }: { params: Promise<{ slug: string; mesa: string }> }) {
+export default async function Mesa({ params, searchParams }: {
+  params: Promise<{ slug: string; mesa: string }>; searchParams: Promise<{ k?: string | string[] }>;
+}) {
   const { slug, mesa } = await params;
   const table = decodeURIComponent(mesa).slice(0, 20);
 
-  const { data: host } = await db().from('hosts').select('id, name').eq('slug', slug).eq('kind', 'restaurant').maybeSingle();
+  const { data: host } = await db().from('hosts').select('id, name, table_secret').eq('slug', slug).eq('kind', 'restaurant').maybeSingle();
   if (!host) {
     return <main className="center" style={{ paddingTop: 60 }}><h1>No encontramos este restaurante</h1><Link className="btn" href="/">Ir al inicio</Link></main>;
+  }
+
+  const { k } = await searchParams;
+  if (!isTableKey(host.table_secret as string, table, k)) {
+    return (
+      <main className="center" style={{ paddingTop: 60 }}>
+        <DuckMark size={72} />
+        <h1>Este QR ya no es válido</h1>
+        <p className="muted">{host.name}</p>
+        <div className="card">
+          <p style={{ margin: 0 }}>Pide a tu mesero que te enseñe el QR de tu cuenta en su pantalla.</p>
+          <p className="small muted" style={{ margin: '8px 0 0' }}>¿Eres del restaurante? Imprime de nuevo los QR de las mesas desde tu cuenta: los nuevos llevan una clave que protege a tus clientes.</p>
+        </div>
+      </main>
+    );
   }
 
   const { data: open } = await db().from('bills').select('id')

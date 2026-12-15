@@ -33,6 +33,7 @@ export default function ItemPicker({ billId, items, participants, claims, me, on
         const itemClaims = claims.filter((c) => c.item_id === item.id);
         const myClaim = itemClaims.find((c) => c.participant_id === me.id);
         const weight = myClaim ? Number(myClaim.weight) : 0;
+        const committed = Number(myClaim?.min_weight ?? 0); // alguien ya apartó su parte contando conmigo
         const lockedClaims = itemClaims.filter((c) => c.locked_cents !== null && c.locked_cents !== undefined);
         const paidNames = lockedClaims.filter((c) => statusOf(c.participant_id) === 'paid').map((c) => nameOf(c.participant_id));
         const frozenNames = lockedClaims.filter((c) => statusOf(c.participant_id) !== 'paid').map((c) => nameOf(c.participant_id));
@@ -40,7 +41,7 @@ export default function ItemPicker({ billId, items, participants, claims, me, on
           <div key={item.id}>
             <button
               className={`item${myClaim ? ' mine' : ''}`}
-              disabled={pending === item.id || readOnly}
+              disabled={pending === item.id || readOnly || committed > 0}
               onClick={() => setWeight(item.id, myClaim ? 0 : 1)}
               aria-pressed={Boolean(myClaim)}
             >
@@ -59,6 +60,9 @@ export default function ItemPicker({ billId, items, participants, claims, me, on
                     <span>{itemClaims.map((c) => `${nameOf(c.participant_id).split(' ')[0]}${Number(c.weight) > 1 ? ` ×${c.weight}` : ''}`).join(', ')}</span>
                   </span>
                 )}
+                {committed > 0 && !readOnly && (
+                  <span className="who" style={{ display: 'block' }}>Ya cuentan contigo en este platillo. ¿Fue un error? Pide a quien organiza que te lo quite.</span>
+                )}
                 {myClaim && itemClaims.length > 1 && (
                   <span className="who" style={{ display: 'block' }}>
                     Tu parte: ~{formatCents(Math.round(item.line_total_cents * weight / itemClaims.reduce((a, c) => a + Number(c.weight), 0)))}
@@ -70,7 +74,7 @@ export default function ItemPicker({ billId, items, participants, claims, me, on
             {myClaim && item.quantity > 1 && !readOnly && (
               <div className="row small muted" style={{ justifyContent: 'flex-end', margin: '-4px 4px 8px' }}>
                 <span>¿Cuántos fueron tuyos?</span>
-                <button className="icon-btn" aria-label="Menos" disabled={weight <= 1} onClick={() => setWeight(item.id, weight - 1)}><Icon name="minus" size={16} /></button>
+                <button className="icon-btn" aria-label="Menos" disabled={weight <= Math.max(1, committed)} onClick={() => setWeight(item.id, weight - 1)}><Icon name="minus" size={16} /></button>
                 <strong>{weight}</strong>
                 <button className="icon-btn" aria-label="Más" disabled={weight >= item.quantity} onClick={() => setWeight(item.id, weight + 1)}><Icon name="plus" size={16} /></button>
               </div>
