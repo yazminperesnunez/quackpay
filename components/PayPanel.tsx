@@ -7,6 +7,7 @@ import { formatCents } from '@/lib/money';
 import type { Participant } from '@/lib/types';
 import Icon from './Icon';
 import Duck3D from './Duck3D';
+import SaveImageButton from './SaveImageButton';
 import HelpTip from './HelpTip';
 
 type Step = 'idle' | 'sent' | 'qr' | 'demo' | 'nocodi';
@@ -149,7 +150,7 @@ export default function PayPanel({ billId, participant, monthlyDay, forTarget, o
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img className="qr" src={qrSrc} alt={`QR CoDi por ${amount}`} />
           <p className="small muted center">Escanéalo con la app de tu banco desde otro celular, o guarda la imagen y ábrela desde la opción CoDi de tu app.</p>
-          <a className="btn secondary" href={qrSrc} download="cobro-codi.png">Guardar imagen</a>
+          <SaveImageButton src={qrSrc} filename="QuackPay-cobro-CoDi.png" label="Guardar QR en mi celular" />
           <button className="btn ghost" disabled={busy} onClick={check}>Ya pagué</button>
           {checked && <p className="small muted center">Todavía no vemos tu pago.</p>}
         </>

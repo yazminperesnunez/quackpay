@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import SaveImageButton from '@/components/SaveImageButton';
 import QRCode from 'qrcode';
 
 /** Hoja imprimible con el QR fijo de cada mesa del restaurante. */
@@ -30,7 +31,7 @@ export default function MesasQr() {
     <main style={{ maxWidth: 900 }}>
       <div className="no-print">
         <h1>QR de las mesas</h1>
-        <p className="muted">Imprímelos y pega cada uno en su mesa. Siempre abren la cuenta abierta de esa mesa.</p>
+        <p className="muted">Imprímelos y pega cada uno en su mesa. Siempre abren la cuenta abierta de esa mesa. En iPhone, «Imprimir» también deja guardarlos como PDF; o usa «Guardar» en cada mesa.</p>
         <div className="row">
           <button className="btn" onClick={() => window.print()}>Imprimir</button>
           <Link className="btn secondary" href="/anfitrion">Volver</Link>
@@ -44,6 +45,7 @@ export default function MesasQr() {
             <img src={q.src} alt={`QR de la mesa ${q.n}`} />
             <div style={{ fontWeight: 800, fontSize: '1.3rem' }}>Mesa {q.n}</div>
             <div className="small">Escanea y paga tu parte con CoDi 🦆</div>
+            <div className="no-print" style={{ marginTop: 8 }}><SaveImageButton src={q.src} filename={`QR-mesa-${q.n}.png`} label="Guardar" className="btn ghost small" /></div>
           </div>
         ))}
       </div>
