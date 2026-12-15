@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import type { Bill } from '@/lib/types';
+import SaveImageButton from './SaveImageButton';
 import Icon from './Icon';
 
 /** QR y botones para compartir el cobro con la mesa o los roomies. */
@@ -38,6 +39,7 @@ export default function ShareCard({ bill }: { bill: Bill }) {
       <p className="small muted" style={{ margin: '0 0 6px' }}>Abren la cuenta en su celular, sin instalar nada.</p>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {qr && <div className="qr-frame"><img className="qr" src={qr} alt="QR para abrir la cuenta" /></div>}
+      {qr && <SaveImageButton src={qr} filename="QuackPay-QR-de-la-cuenta.png" label="Guardar QR" className="btn ghost small" style={{ margin: '4px auto 0' }} />}
       <div className="seg" style={{ marginTop: 12 }}>
         <a className="btn" href={`https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`} target="_blank" rel="noreferrer"><Icon name="chat" /> WhatsApp</a>
         <button className="btn secondary" onClick={share}><Icon name={copied ? 'check' : 'share'} /> {copied ? '¡Copiada!' : 'Liga'}</button>

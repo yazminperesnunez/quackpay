@@ -5,6 +5,7 @@ import QRCode from 'qrcode';
 import { post } from '@/lib/client';
 import Icon from './Icon';
 import Duck3D from './Duck3D';
+import SaveImageButton from './SaveImageButton';
 import HelpTip from './HelpTip';
 
 type State =
@@ -86,7 +87,7 @@ export default function VerifyClabeCard({ onVerified, optional }: {
           <p className="small muted" style={{ margin: 0 }}>Desde la cuenta terminada en <b>···{last4}</b>: abre la app de ese banco → <b>CoDi</b> o <b>Pagar con QR</b> → escanea.</p>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={qr} alt="QR CoDi de un centavo para verificar la cuenta" width={260} height={260} style={{ margin: '0 auto', borderRadius: 16, background: '#fff' }} />
-          <a className="btn ghost small" href={qr} download="QuackPay-verificar-cuenta.png" style={{ margin: '0 auto' }}><Icon name="share" size={16} /> Guardar imagen (si estás en el mismo celular)</a>
+          <SaveImageButton src={qr} filename="QuackPay-verificar-cuenta.png" label="Guardar imagen (si estás en el mismo celular)" className="btn ghost small" style={{ margin: '0 auto' }} />
           <ol className="timeline" aria-label="Estado de la verificación">
             <li className="done"><span className="dot"><Icon name="check" size={16} stroke={3} /></span><span><span className="tt">QR de $0.01 listo</span><span className="td">Aparece como «QuackPay verificar cuenta»</span></span></li>
             <li className="now"><span className="dot"><Icon name="bank" size={15} /></span><span><span className="tt">Págalo desde la cuenta ···{last4}</span><span className="td">Tiene que ser esa misma cuenta</span></span></li>
