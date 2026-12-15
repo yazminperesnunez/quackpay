@@ -57,7 +57,7 @@ export default function Jurado() {
         <b>C) Modo restaurante</b>
         <ol className="small" style={{ paddingLeft: 20, margin: '8px 0 0' }}>
           <li>Cómo funciona en 1 minuto: <Link href="/restaurantes">/restaurantes</Link>.</li>
-          <li>Con la cuenta de prueba, en «Mesas» se imprime el QR fijo de cada mesa. Cada comensal lo escanea, marca lo suyo, elige propina y paga con CoDi directo a la CLABE del restaurante; el panel muestra la mesa en tiempo real y se cierra sola.</li>
+          <li>Con la cuenta de prueba, en «Mesas y QR fijos» se imprime el QR fijo de cada mesa. Cada comensal lo escanea, marca lo suyo, elige propina y paga con CoDi directo a la CLABE del restaurante; el panel muestra la mesa en tiempo real y se cierra sola.</li>
         </ol>
       </div>
 
