@@ -2,20 +2,18 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import Duck3D, { type DuckMood } from '@/components/Duck3D';
+import Duck3D, { DUCK_JOKES, type DuckMood } from '@/components/Duck3D';
 import Icon from '@/components/Icon';
 import RecentTables from '@/components/RecentTables';
 import { useHost } from '@/lib/host-client';
-import { playQuack, unlockAudio } from '@/lib/notify';
 
-const LINES = ['¿Quién pidió el guacamole?', 'Aquí nadie se hace pato.', 'Cada quien lo suyo, al centavo.', 'Paga desde tu banco con CoDi.'];
+const LINES = ['Aquí nadie se hace pato.', ...DUCK_JOKES];
 
 export default function Home() {
   const [mood, setMood] = useState<DuckMood>('idle');
   const [line, setLine] = useState(0);
   const host = useHost();
   const tap = () => {
-    unlockAudio(); playQuack();
     setMood('happy'); setLine((l) => (l + 1) % LINES.length);
     setTimeout(() => setMood('idle'), 900);
   };
@@ -23,7 +21,7 @@ export default function Home() {
   return (
     <main>
       <section className="center rise" style={{ paddingTop: 8 }}>
-        <Duck3D mood={mood} size={210} onTap={tap} />
+        <Duck3D mood={mood} size={210} onTap={tap} talk={false} />
         <div className="speech" style={{ marginTop: -6 }} aria-live="polite">{LINES[line]}</div>
         {host?.kind === 'restaurant' ? (
           <>

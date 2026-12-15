@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { DuckMark } from './Logo';
+import { playQuack, unlockAudio } from '@/lib/notify';
 
 /**
  * Pato 3D de QuackPay: guía la experiencia y reacciona a lo que pasa.
@@ -15,7 +16,25 @@ import { DuckMark } from './Logo';
  * Hecho con formas simples (esferas, conos) y material "toon". Three.js se carga del CDN solo en el navegador;
  * si no hay WebGL o falla la carga, se queda el logo plano. Respeta "reducir movimiento".
  */
-export type DuckMood = 'idle' | 'waiting' | 'happy' | 'celebrate';
+export type DuckMood = 'idle' | 'waiting' | 'happy' | 'celebrate' | 'money' | 'proud';
+
+/** Lo que dice el pato cuando lo tocas (uno distinto cada vez). */
+export const DUCK_JOKES = [
+  '¿Pato yo? Pato el que no paga.',
+  'Cuac. Traducción: «págame lo de los tacos».',
+  'No soy cualquier pato: soy un pato con CoDi.',
+  'Nado en agua, no en deudas.',
+  '¿Quién pidió el guacamole extra? Te estoy viendo.',
+  'Si me sigues picando, te cobro propina.',
+  'Yo no me hago pato: me hago comprobante.',
+  'Cuac cuac = «el que pide postre, paga postre».',
+  'Al centavo, como debe ser.',
+  'Tengo plumas, no piedra: sí me dan cosquillas.',
+  'Dividir es fácil. Lo difícil es que el primo pague.',
+  'Mi deporte favorito: saldar cuentas.',
+];
+const DIZZY_LINES = ['Ya, ya… veo doble la cuenta.', 'Mareado pero no endeudado.'];
+const PROUD_LINES = ['Puntualidad: mi segundo idioma.', 'Pagado y planchado.', 'Un pato con clase no deja pendientes.'];
 
 const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js';
 
@@ -24,8 +43,11 @@ type Any = any;
 let threePromise: Promise<Any> | null = null;
 const loadThree = () => (threePromise ??= import(/* webpackIgnore: true */ THREE_URL as string));
 
-export default function Duck3D({ mood = 'idle', size = 220, onTap, className }: {
+export default function Duck3D({ mood = 'idle', size = 220, onTap, className, talk = true, say, sound = true }: {
   mood?: DuckMood; size?: number; onTap?: () => void; className?: string;
+  talk?: boolean;   // muestra un chiste en un globito al tocarlo
+  say?: string;     // algo que decir ahora (p. ej. «¡Cha-ching!»): aparece unos segundos cada vez que cambia
+  sound?: boolean;  // cuac al tocarlo
 }) {
   const host = useRef<HTMLDivElement>(null);
   const moodRef = useRef<DuckMood>(mood);
@@ -33,6 +55,18 @@ export default function Duck3D({ mood = 'idle', size = 220, onTap, className }: 
   const onTapRef = useRef(onTap); // sin recrear la escena cada vez que cambia la función
   onTapRef.current = onTap;
   const [ready, setReady] = useState(false);
+  const [quip, setQuip] = useState<{ text: string; key: number } | null>(null);
+  const talkRef = useRef({ talk, sound, n: Math.floor(Math.random() * DUCK_JOKES.length) });
+  talkRef.current.talk = talk; talkRef.current.sound = sound;
+  const quipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showQuip = (text: string, ms = 2800) => {
+    if (quipTimer.current) clearTimeout(quipTimer.current);
+    setQuip({ text, key: Date.now() });
+    quipTimer.current = setTimeout(() => setQuip(null), ms);
+  };
+  const showQuipRef = useRef(showQuip); showQuipRef.current = showQuip;
+  useEffect(() => { if (say) showQuip(say, 3600); }, [say]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { if (quipTimer.current) clearTimeout(quipTimer.current); }, []);
 
   useEffect(() => { moodRef.current = mood; kick.current = performance.now(); }, [mood]);
 
@@ -150,6 +184,29 @@ export default function Duck3D({ mood = 'idle', size = 220, onTap, className }: 
       // Estrellitas de mareo
       const starMat = toon('#FFD54A');
       const stars = Array.from({ length: 3 }, () => { const st = new THREE.Mesh(new THREE.OctahedronGeometry(0.09), starMat); st.visible = false; head.add(st); return st; });
+      // Ojos de dinero: un «$» verde en cada ojo
+      const dc = document.createElement('canvas'); dc.width = dc.height = 128;
+      const dg = dc.getContext('2d')!;
+      dg.font = '900 112px Arial, sans-serif'; dg.textAlign = 'center'; dg.textBaseline = 'middle';
+      dg.lineWidth = 14; dg.strokeStyle = '#0B5E3B'; dg.strokeText('$', 64, 68);
+      dg.fillStyle = '#19C37D'; dg.fillText('$', 64, 68);
+      const dollarMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(dc), transparent: true, depthWrite: false });
+      const dollars = eyes.map((e) => {
+        const d = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.42), dollarMat);
+        d.position.copy(e.position); d.position.x += 0.1; d.rotation.y = Math.PI / 2; d.visible = false; head.add(d); return d;
+      });
+      // Pato Puntual: sombrero de copa y monóculo
+      const black = toon('#1B1F33');
+      const gold = toon('#E8B84A');
+      const hat = new THREE.Group();
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.04, 40), black);
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.29, 0.46, 40), black); crown.position.y = 0.24;
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.295, 0.295, 0.08, 40), mint); band.position.y = 0.06;
+      hat.add(brim, crown, band); hat.position.set(-0.05, 0.68, 0); hat.rotation.z = 0.18; hat.visible = false; head.add(hat);
+      const monocle = new THREE.Group();
+      const lens = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.025, 12, 40), gold); lens.rotation.y = Math.PI / 2;
+      const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.5, 6), gold); chain.position.set(0, -0.3, 0.06); chain.rotation.x = 0.25;
+      monocle.add(lens, chain); monocle.position.copy(eyes[0].position); monocle.position.x += 0.09; monocle.visible = false; head.add(monocle);
 
       // Monedas para celebrar
       const coinGeo = new THREE.CylinderGeometry(0.16, 0.16, 0.04, 32);
@@ -204,7 +261,13 @@ export default function Duck3D({ mood = 'idle', size = 220, onTap, className }: 
         const now = performance.now();
         taps = taps.filter((x) => now - x < 2500); taps.push(now);
         squash = 1; blush = 1;
-        if (taps.length >= 6) { start('dizzy', 2.4); taps = []; }
+        const tk = talkRef.current;
+        if (tk.sound) { unlockAudio(); playQuack(); }
+        if (taps.length >= 6) { start('dizzy', 2.4); taps = []; if (tk.talk) showQuipRef.current(DIZZY_LINES[Math.floor(Math.random() * DIZZY_LINES.length)]); }
+        else if (tk.talk) {
+          if (moodRef.current === 'proud') showQuipRef.current(PROUD_LINES[tk.n++ % PROUD_LINES.length]);
+          else showQuipRef.current(DUCK_JOKES[tk.n++ % DUCK_JOKES.length]);
+        }
         else { start(TAPS[tapIdx % TAPS.length], TAPS[tapIdx % TAPS.length] === 'spin' ? 1.0 : 0.8); tapIdx++; }
         onTapRef.current?.();
       };
@@ -227,7 +290,7 @@ export default function Duck3D({ mood = 'idle', size = 220, onTap, className }: 
         const t = now / 1000;
         const m = moodRef.current;
         const since = (now - kick.current) / 1000;
-        if (m !== lastMood) { if (m === 'celebrate') { burst(); start('flap', 1.6); } lastMood = m; }
+        if (m !== lastMood) { if (m === 'celebrate' || m === 'money') { burst(); start('flap', 1.6); } lastMood = m; }
 
         // Acción en curso (0..1)
         if (act !== 'none') { actT += dt; if (actT >= actDur) act = 'none'; }
@@ -243,6 +306,8 @@ export default function Duck3D({ mood = 'idle', size = 220, onTap, className }: 
         let spin = 0; let roll = 0;
         if (m === 'happy' && since < 0.8) y += Math.sin((since / 0.8) * Math.PI) * 0.45;
         if (m === 'celebrate' && since < 1.1) { const c = since / 1.1; y += Math.sin(c * Math.PI) * 0.9; spin = c * Math.PI * 2; }
+        if (m === 'money') y += Math.abs(Math.sin(since * 7)) * 0.22 * Math.max(0, 1 - since / 2.5); // brinca de gusto
+        if (m === 'proud') roll -= 0.06; // pecho fuera
         if (act === 'hop') y += bell * 0.5;
         if (act === 'quack') y += bell * 0.12;
         if (act === 'spin') { y += bell * 0.35; spin += actDir * k * Math.PI * 2; }
@@ -262,6 +327,7 @@ export default function Duck3D({ mood = 'idle', size = 220, onTap, className }: 
 
         // Cabeza: sigue la mirada, ladea al esperar, se agacha al acicalarse, mira alrededor
         let tx = -look.y * 0.18 + (m === 'waiting' ? 0.1 : 0), ty = look.x * 0.25, tz = 0;
+        if (m === 'proud') { tx = 0.28; ty = Math.sin(t * 0.9) * 0.18; } // barbilla arriba, mira por encima del hombro
         if (m === 'waiting') tz = Math.sin(t * 1.6) * 0.28;
         if (act === 'look') { ty = Math.sin(k * Math.PI * 2) * 0.7; tx = 0.05; }
         if (act === 'preen') { tx = -0.55 * bell; ty = -0.9 * bell; }
@@ -290,14 +356,19 @@ export default function Duck3D({ mood = 'idle', size = 220, onTap, className }: 
         const blinking = now > nextBlink && now < nextBlink + 120;
         if (now > nextBlink + 120) nextBlink = now + 2200 + Math.random() * 2600;
         const happyEyes = (m === 'celebrate' && since < 2.2) || act === 'quack' || near > 0.75;
-        eyes.forEach((e) => { e.scale.y = blinking ? 0.15 : happyEyes ? 0.45 : 1; });
+        const money = m === 'money';
+        eyes.forEach((e) => { e.visible = !money; e.scale.y = blinking ? 0.15 : happyEyes ? 0.45 : m === 'proud' ? 0.55 : 1; });
+        dollars.forEach((d) => { d.visible = money; const pulse = 1 + Math.sin(t * 10) * 0.12; d.scale.set(pulse, pulse, pulse); });
+        hat.visible = monocle.visible = m === 'proud';
+        if (m === 'proud') { hat.rotation.z = 0.18 + Math.sin(t * 0.9) * 0.03; bow.scale.setScalar(1.3); } else bow.scale.setScalar(1);
         const px = spring(S.px, act === 'dizzy' ? Math.cos(actT * 9) * 0.03 : -look.y * 0.03, 120, 14, dt);
         const pz = spring(S.py, act === 'dizzy' ? Math.sin(actT * 9) * 0.03 : look.x * 0.035, 120, 14, dt);
         eyes.forEach((e, i) => { const pupil = e.children[1]; pupil.position.y = -0.01 + px; pupil.position.z = (i === 0 ? 0.02 : -0.02) + pz; });
         // Estrellas de mareo
         stars.forEach((st, i) => {
-          st.visible = act === 'dizzy';
-          if (st.visible) { const a = actT * 4 + (i * Math.PI * 2) / 3; st.position.set(0.1 + Math.cos(a) * 0.55, 0.75, Math.sin(a) * 0.55); st.rotation.y += dt * 6; }
+          st.visible = act === 'dizzy' || m === 'proud';
+          if (m === 'proud' && act !== 'dizzy') { const a = t * 1.5 + (i * Math.PI * 2) / 3; st.position.set(0.2 + Math.cos(a) * 0.7, 0.9 + Math.sin(a * 2) * 0.15, Math.sin(a) * 0.7); st.rotation.y += dt * 3; st.scale.setScalar(0.6 + Math.abs(Math.sin(t * 4 + i)) * 0.6); return; }
+          if (st.visible) { st.scale.setScalar(1); const a = actT * 4 + (i * Math.PI * 2) / 3; st.position.set(0.1 + Math.cos(a) * 0.55, 0.75, Math.sin(a) * 0.55); st.rotation.y += dt * 6; }
         });
         // Chapitas
         blush = Math.max(0, blush - dt * 0.9);
@@ -346,6 +417,7 @@ export default function Duck3D({ mood = 'idle', size = 220, onTap, className }: 
   return (
     <div className={className} ref={host} style={{ width: size, height: size, position: 'relative', margin: '0 auto', cursor: 'pointer' }}
       role="img" aria-label="Pato de QuackPay">
+      {quip && <div key={quip.key} className="duck-quip" aria-live="polite">{quip.text}</div>}
       {!ready && <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}><DuckMark size={Math.round(size * 0.45)} bg={false} /></div>}
     </div>
   );
