@@ -33,7 +33,9 @@ export const DUCK_JOKES = [
   'Dividir es fácil. Lo difícil es que el primo pague.',
   'Mi deporte favorito: saldar cuentas.',
 ];
-const DIZZY_LINES = ['Ya, ya… veo doble la cuenta.', 'Mareado pero no endeudado.'];
+const DIZZY_LINES = ['¡Ya! ¡No te hagas pato! Me mareaste…', '¡No te hagas pato! Veo doble la cuenta…', 'Mareado… pero no endeudado. ¡No te hagas pato!'];
+const ANNOYED_LINES = ['Oye, oye… con calma.', 'Me vas a despeinar las plumas.', '¿Me estás picando o me estás cobrando?'];
+const STILL_DIZZY = ['Espérame tantito… todo da vueltas.', 'Cuac… ¿cuántos dedos son?'];
 const PROUD_LINES = ['Puntualidad: mi segundo idioma.', 'Pagado y planchado.', 'Un pato con clase no deja pendientes.'];
 
 const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js';
@@ -195,6 +197,18 @@ export default function Duck3D({ mood = 'idle', size = 220, onTap, className, ta
         const d = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.42), dollarMat);
         d.position.copy(e.position); d.position.x += 0.1; d.rotation.y = Math.PI / 2; d.visible = false; head.add(d); return d;
       });
+      // Ojos de espiral para el mareo
+      const sc = document.createElement('canvas'); sc.width = sc.height = 128;
+      const sg = sc.getContext('2d')!;
+      sg.fillStyle = '#ffffff'; sg.beginPath(); sg.arc(64, 64, 62, 0, Math.PI * 2); sg.fill();
+      sg.strokeStyle = '#141E46'; sg.lineWidth = 9; sg.lineCap = 'round'; sg.beginPath();
+      for (let a = 0; a < Math.PI * 6; a += 0.15) { const r = 3 + a * 3; const x = 64 + Math.cos(a) * r, y = 64 + Math.sin(a) * r; if (a === 0) sg.moveTo(x, y); else sg.lineTo(x, y); }
+      sg.stroke();
+      const spiralMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc), transparent: true, depthWrite: false });
+      const spirals = eyes.map((e) => {
+        const d = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.36), spiralMat);
+        d.position.copy(e.position); d.position.x += 0.1; d.rotation.y = Math.PI / 2; d.visible = false; head.add(d); return d;
+      });
       // Pato Puntual: sombrero de copa y monóculo
       const black = toon('#1B1F33');
       const gold = toon('#E8B84A');
@@ -259,16 +273,21 @@ export default function Duck3D({ mood = 'idle', size = 220, onTap, className, ta
         const wasDrag = drag.moved; drag = null;
         if (wasDrag) return; // fue un arrastre, no un toque
         const now = performance.now();
-        taps = taps.filter((x) => now - x < 2500); taps.push(now);
+        taps = taps.filter((x) => now - x < 3000); taps.push(now);
         squash = 1; blush = 1;
         const tk = talkRef.current;
         if (tk.sound) { unlockAudio(); playQuack(); }
-        if (taps.length >= 6) { start('dizzy', 2.4); taps = []; if (tk.talk) showQuipRef.current(DIZZY_LINES[Math.floor(Math.random() * DIZZY_LINES.length)]); }
-        else if (tk.talk) {
-          if (moodRef.current === 'proud') showQuipRef.current(PROUD_LINES[tk.n++ % PROUD_LINES.length]);
-          else showQuipRef.current(DUCK_JOKES[tk.n++ % DUCK_JOKES.length]);
+        const say = (lines: string[]) => { if (tk.talk) showQuipRef.current(lines[Math.floor(Math.random() * lines.length)], 3000); };
+        if (act === 'dizzy') { start('dizzy', Math.max(actDur - actT, 1.2) + 0.8); say(STILL_DIZZY); } // sigue mareado, y más
+        else if (taps.length >= 5) { start('dizzy', 3.4); taps = []; say(DIZZY_LINES); }   // lo picaron mucho: se marea
+        else if (taps.length >= 3) { start('shake', 0.9); say(ANNOYED_LINES); }              // ya va para allá
+        else {
+          start(TAPS[tapIdx % TAPS.length], TAPS[tapIdx % TAPS.length] === 'spin' ? 1.0 : 0.8); tapIdx++;
+          if (tk.talk) {
+            if (moodRef.current === 'proud') showQuipRef.current(PROUD_LINES[tk.n++ % PROUD_LINES.length]);
+            else showQuipRef.current(DUCK_JOKES[tk.n++ % DUCK_JOKES.length]);
+          }
         }
-        else { start(TAPS[tapIdx % TAPS.length], TAPS[tapIdx % TAPS.length] === 'spin' ? 1.0 : 0.8); tapIdx++; }
         onTapRef.current?.();
       };
       renderer.domElement.addEventListener('pointerdown', onDown);
@@ -312,7 +331,7 @@ export default function Duck3D({ mood = 'idle', size = 220, onTap, className, ta
         if (act === 'quack') y += bell * 0.12;
         if (act === 'spin') { y += bell * 0.35; spin += actDir * k * Math.PI * 2; }
         if (act === 'shake') roll = Math.sin(actT * 40) * 0.12 * (1 - k);
-        if (act === 'dizzy') roll = Math.sin(actT * 5) * 0.18 * (1 - k * 0.5);
+        if (act === 'dizzy') { const fade = 1 - k * 0.6; roll = Math.sin(actT * 4.5) * 0.32 * fade; y += Math.abs(Math.sin(actT * 9)) * 0.05 * fade; spin += Math.sin(actT * 3) * 0.6 * fade; } // se tambalea
         const up = y > 0.12;
         if (airborne && !up) { ringT = 0; } airborne = up;
         duck.position.y = reduce ? 0 : y;
@@ -332,7 +351,7 @@ export default function Duck3D({ mood = 'idle', size = 220, onTap, className, ta
         if (act === 'look') { ty = Math.sin(k * Math.PI * 2) * 0.7; tx = 0.05; }
         if (act === 'preen') { tx = -0.55 * bell; ty = -0.9 * bell; }
         if (act === 'quack') tx += bell * 0.25;
-        if (act === 'dizzy') { ty = Math.sin(actT * 6) * 0.35; tz = Math.cos(actT * 6) * 0.25; }
+        if (act === 'dizzy') { ty = Math.sin(actT * 6) * 0.45; tz = Math.cos(actT * 6) * 0.35; tx = -0.15; } // la cabeza da vueltas
         if (near > 0.2 && act === 'none' && m === 'idle') tx += near * 0.12; // se asoma cuando te acercas
         head.rotation.z = spring(S.hx, tx, 90, 11, dt);
         head.rotation.y = spring(S.hy, ty, 90, 11, dt);
@@ -357,7 +376,9 @@ export default function Duck3D({ mood = 'idle', size = 220, onTap, className, ta
         if (now > nextBlink + 120) nextBlink = now + 2200 + Math.random() * 2600;
         const happyEyes = (m === 'celebrate' && since < 2.2) || act === 'quack' || near > 0.75;
         const money = m === 'money';
-        eyes.forEach((e) => { e.visible = !money; e.scale.y = blinking ? 0.15 : happyEyes ? 0.45 : m === 'proud' ? 0.55 : 1; });
+        const dizzy = act === 'dizzy';
+        spirals.forEach((d, i) => { d.visible = dizzy && !money; d.rotation.x = (i ? -1 : 1) * actT * 8; });
+        eyes.forEach((e) => { e.visible = !money && !dizzy; e.scale.y = blinking ? 0.15 : happyEyes ? 0.45 : m === 'proud' ? 0.55 : 1; });
         dollars.forEach((d) => { d.visible = money; const pulse = 1 + Math.sin(t * 10) * 0.12; d.scale.set(pulse, pulse, pulse); });
         hat.visible = monocle.visible = m === 'proud';
         if (m === 'proud') { hat.rotation.z = 0.18 + Math.sin(t * 0.9) * 0.03; bow.scale.setScalar(1.3); } else bow.scale.setScalar(1);
