@@ -57,6 +57,7 @@ export default function Restaurantes() {
       <div className="stack" style={{ marginTop: 20 }}>
         <Link className="btn" href="/anfitrion?tipo=restaurante">Crear la cuenta de mi restaurante <Icon name="arrow" /></Link>
         <Link className="btn secondary" href="/manual#restaurante">Ver el manual para restaurantes</Link>
+        <Link className="btn ghost" href="/videos" style={{ margin: "0 auto" }}><Icon name="play" size={16} /> Ver todos los videos</Link>
         <a className="btn ghost" href={VIDEO} download="QuackPay para restaurantes.mp4" style={{ margin: '0 auto' }}><Icon name="share" size={16} /> Descargar el video</a>
       </div>
       <p className="small muted center" style={{ marginTop: 16 }}>¿Quieres probarlo en tu restaurante? Escríbenos a <a href="mailto:nousars.group@gmail.com">nousars.group@gmail.com</a></p>
