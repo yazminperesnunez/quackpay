@@ -27,6 +27,7 @@ const P: Record<string, string> = {
   shield: 'M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z M8.5 12l2.5 2.5 4.5-5',
   repeat: 'M4 12a8 8 0 0 1 14-5.3L20 9 M20 4v5h-5 M20 12a8 8 0 0 1-14 5.3L4 15 M4 20v-5h5',
   table: 'M3 9h18 M6 9v10 M18 9v10 M8 5h8',
+  play: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M10 8.5v7l6-3.5z',
 };
 
 export type IconName = keyof typeof P;

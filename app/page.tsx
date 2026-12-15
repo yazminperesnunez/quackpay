@@ -92,6 +92,7 @@ export default function Home() {
         <>
           <p className="center small" style={{ marginTop: 10 }}><Link href="/anfitrion">¿Tú recibes el dinero? Entra a tu cuenta</Link></p>
           <p className="center small" style={{ marginTop: 4 }}><Link href="/restaurantes" className="muted"><Icon name="store" size={14} /> ¿Tienes un restaurante? Mira cómo cobrar cada mesa con CoDi</Link></p>
+          <p className="center small" style={{ marginTop: 4 }}><Link href="/videos" className="muted"><Icon name="play" size={14} /> Mira los videos: roomies, anfitrión y restaurante</Link></p>
         </>
       )}
     </main>
