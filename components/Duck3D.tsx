@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { DuckMark } from './Logo';
-import { playQuack, unlockAudio } from '@/lib/notify';
+import { playCoo, playFlap, playLoveChime, playQuack, playStep, unlockAudio } from '@/lib/notify';
 import { THREE_URL } from '@/lib/vendor';
 
 /**
@@ -11,13 +11,14 @@ import { THREE_URL } from '@/lib/vendor';
  *               (mira alrededor, se acicala, mueve la cola, da un brinquito)
  *  - waiting:   esperando al banco: ladea la cabeza y chapotea con las patas
  *  - happy:     brinquito con cuac (algo salió bien)
+ *  - love:      ojos de corazón, se mece y suelta corazones (también al acariciarlo)
  *  - celebrate: salto con vuelta, aleteo, ojos felices y lluvia de monedas (pago confirmado)
  * Interacción: tócalo y reacciona (cuac, brinco, giro, aleteo… cada vez algo distinto; muchas veces seguidas
- * y se marea), arrástralo de lado para girarlo y se acomoda solo. Todo con resortes, sin saltos bruscos.
+ * y se marea), tócalo dos veces para una pirueta, acarícialo (frótalo de un lado a otro) y se enamora, arrástralo de lado para girarlo y se acomoda solo. Todo con resortes, sin saltos bruscos.
  * Hecho con formas simples (esferas, conos) y material "toon". Three.js se carga solo en el navegador, desde /vendor;
  * si no hay WebGL o falla la carga, se queda el logo plano. Respeta "reducir movimiento".
  */
-export type DuckMood = 'idle' | 'waiting' | 'happy' | 'celebrate' | 'money' | 'proud';
+export type DuckMood = 'idle' | 'waiting' | 'happy' | 'celebrate' | 'money' | 'proud' | 'love';
 
 /** Lo que dice el pato cuando lo tocas (uno distinto cada vez). */
 export const DUCK_JOKES = [
@@ -38,30 +39,45 @@ const DIZZY_LINES = ['¡Ya! ¡No te hagas pato! Me mareaste…', '¡No te hagas 
 const ANNOYED_LINES = ['Oye, oye… con calma.', 'Me vas a despeinar las plumas.', '¿Me estás picando o me estás cobrando?'];
 const STILL_DIZZY = ['Espérame tantito… todo da vueltas.', 'Cuac… ¿cuántos dedos son?'];
 const PROUD_LINES = ['Puntualidad: mi segundo idioma.', 'Pagado y planchado.', 'Un pato con clase no deja pendientes.'];
-
+const LOVE_LINES = [
+  '¡Cuac! Me tienes loquito de amor 💕',
+  'Contigo divido hasta el último taco 💚',
+  'Eres mi persona favorita para saldar cuentas 🦆💘',
+  '¿Propina? Para ti, el 100% de mi cariño.',
+];
+const WALK_LINES = [
+  '¡Paseando! ¿Ya viste quién falta por pagar?',
+  'Aquí estoy, por si se ofrece otro cuac.',
+  'Caminando ando… ¿me das unas caricias?',
+];
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
 let threePromise: Promise<Any> | null = null;
 const loadThree = () => (threePromise ??= import(/* webpackIgnore: true */ THREE_URL as string));
 
-export default function Duck3D({ mood = 'idle', size = 220, onTap, className, talk = true, say, sound = true }: {
+export default function Duck3D({ mood = 'idle', size = 220, onTap, className, talk = true, say, onSay, sound = true, roam = false }: {
   mood?: DuckMood; size?: number; onTap?: () => void; className?: string;
   talk?: boolean;   // muestra un chiste en un globito al tocarlo
   say?: string;     // algo que decir ahora (p. ej. «¡Cha-ching!»): aparece unos segundos cada vez que cambia
+  onSay?: (text: string) => void; // si la página tiene su propio globito: recibe la frase en vez de mostrarla sobre el pato
   sound?: boolean;  // cuac al tocarlo
+  roam?: boolean;   // pasea solo de vez en cuando (y regresa a su lugar)
 }) {
   const host = useRef<HTMLDivElement>(null);
   const moodRef = useRef<DuckMood>(mood);
   const kick = useRef<number>(0); // momento en que empezó la última reacción
   const onTapRef = useRef(onTap); // sin recrear la escena cada vez que cambia la función
   onTapRef.current = onTap;
+  const onSayRef = useRef(onSay); onSayRef.current = onSay;
+  const roamRef = useRef(roam); roamRef.current = roam;
   const [ready, setReady] = useState(false);
   const [quip, setQuip] = useState<{ text: string; key: number } | null>(null);
   const talkRef = useRef({ talk, sound, n: Math.floor(Math.random() * DUCK_JOKES.length) });
   talkRef.current.talk = talk; talkRef.current.sound = sound;
   const quipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const showQuip = (text: string, ms = 2800) => {
+    if (onSayRef.current) { onSayRef.current(text); return; }
     if (quipTimer.current) clearTimeout(quipTimer.current);
     setQuip({ text, key: Date.now() });
     quipTimer.current = setTimeout(() => setQuip(null), ms);
@@ -86,15 +102,18 @@ export default function Duck3D({ mood = 'idle', size = 220, onTap, className, ta
         renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
       } catch { return; } // sin WebGL: se queda el logo plano
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-      renderer.setSize(size, size);
+      // El lienzo es más grande que el cuadro del pato para que brincos, pico y corazones no salgan cortados.
+      const view = { l: Math.round(size * 0.2), t: Math.round(size * 0.35), w: Math.round(size * 1.4), h: Math.round(size * 1.45) };
+      renderer.setSize(view.w, view.h);
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       el.appendChild(renderer.domElement);
-      renderer.domElement.style.display = 'block';
+      Object.assign(renderer.domElement.style, { display: 'block', position: 'absolute', left: `${-view.l}px`, top: `${-view.t}px`, pointerEvents: 'none' });
 
       const scene = new THREE.Scene();
       const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
       camera.position.set(0, 0.55, 6.2);
       camera.lookAt(0, 0.35, 0);
+      camera.setViewOffset(size, size, -view.l, -view.t, view.w, view.h);
 
       // Material "toon" con 3 tonos: se ve ilustrado y limpio, no plástico.
       const ramp = new Uint8Array([90, 180, 255]);
@@ -237,6 +256,44 @@ export default function Duck3D({ mood = 'idle', size = 220, onTap, className, ta
         });
       };
 
+      // Cejas: suben si está contento, bajan si espera
+      const browMat = toon('#B85C00');
+      const brows = eyes.map((e, i) => {
+        const b = new THREE.Mesh(sphere, browMat);
+        b.scale.set(0.05, 0.03, 0.14); b.position.set(e.position.x + 0.04, e.position.y + 0.22, e.position.z); b.rotation.x = i === 0 ? 0.08 : -0.08;
+        head.add(b); return b;
+      });
+      // Ojos de corazón
+      const hc = document.createElement('canvas'); hc.width = hc.height = 128;
+      const hg = hc.getContext('2d')!;
+      hg.fillStyle = '#FF4D6D'; hg.beginPath(); hg.moveTo(64, 106);
+      hg.bezierCurveTo(16, 74, 12, 34, 38, 24); hg.bezierCurveTo(54, 18, 64, 34, 64, 42);
+      hg.bezierCurveTo(64, 34, 74, 18, 90, 24); hg.bezierCurveTo(116, 34, 112, 74, 64, 106); hg.fill();
+      const heartTex = new THREE.CanvasTexture(hc); heartTex.colorSpace = THREE.SRGBColorSpace;
+      const heartEyeMat = new THREE.SpriteMaterial({ map: heartTex, transparent: true, depthWrite: false });
+      const heartEyes = eyes.map((e) => { // sprites: siempre de frente a quien mira
+        const d = new THREE.Sprite(heartEyeMat);
+        d.position.copy(e.position).multiplyScalar(1.35); d.visible = false; head.add(d); return d;
+      });
+      // Corazones que flotan
+      const hs = new THREE.Shape();
+      hs.moveTo(0, -0.1);
+      hs.bezierCurveTo(-0.18, 0.04, -0.16, 0.22, -0.06, 0.22); hs.bezierCurveTo(-0.01, 0.22, 0, 0.15, 0, 0.12);
+      hs.bezierCurveTo(0, 0.15, 0.01, 0.22, 0.06, 0.22); hs.bezierCurveTo(0.16, 0.22, 0.18, 0.04, 0, -0.1);
+      const heartGeo = new THREE.ExtrudeGeometry(hs, { depth: 0.05, bevelEnabled: true, bevelSize: 0.015, bevelThickness: 0.015 });
+      const heartMat = toon('#FF4D6D');
+      const hearts = Array.from({ length: 10 }, () => { const m = new THREE.Mesh(heartGeo, heartMat); m.visible = false; scene.add(m); return { m, vx: 0, vy: 0, phase: 0, life: 0, size: 1 }; });
+      let heartsLive = false;
+      const burstHearts = () => {
+        heartsLive = true;
+        hearts.forEach((h, i) => {
+          const a = (i / hearts.length) * Math.PI * 2;
+          h.m.position.set(Math.cos(a) * 0.9, 0.4 + Math.random() * 0.4, Math.sin(a) * 0.9);
+          h.m.visible = true; h.size = 0.8 + Math.random() * 0.5;
+          h.vx = Math.cos(a) * 0.35; h.vy = 0.5 + Math.random() * 0.5; h.phase = Math.random() * 6; h.life = 1;
+        });
+      };
+
       duck.rotation.y = -0.55; // tres cuartos, mirando a la derecha
       // Resorte amortiguado: todo se mueve suave hacia su objetivo
       const spring = (st: { x: number; v: number }, target: number, k: number, damp: number, dt: number) => {
@@ -252,6 +309,24 @@ export default function Duck3D({ mood = 'idle', size = 220, onTap, className, ta
         look.x = Math.max(-1, Math.min(1, (e.clientX - cx) / (window.innerWidth / 2)));
         look.y = Math.max(-1, Math.min(1, (e.clientY - cy) / (window.innerHeight / 2)));
         near = Math.max(0, 1 - Math.hypot(e.clientX - cx, e.clientY - cy) / (r.width * 0.9));
+        // Caricia: frotarlo de un lado a otro, con el mouse encima o con el dedo. Cuentan los cambios de dirección:
+        // pasar el mouse de largo o arrastrarlo para girarlo no es una caricia.
+        const now = performance.now();
+        if (near <= 0.2 || now - pet.at > 700) { pet.dist = 0; pet.turns = 0; pet.dir = 0; }
+        else if (near > 0.45) {
+          const dx = e.clientX - pet.x;
+          pet.dist += Math.hypot(dx, e.clientY - pet.y);
+          if (Math.abs(dx) > 1) { const dir = Math.sign(dx); if (pet.dir && dir !== pet.dir) pet.turns++; pet.dir = dir; }
+          if (pet.dist > 160 && pet.turns >= 3 && now - pet.last > 1800) {
+            pet.dist = 0; pet.turns = 0; pet.last = now;
+            loveUntil = now + 4500; blush = 1; squash = 0.6;
+            stopWalk(now); burstHearts();
+            const tk = talkRef.current;
+            if (tk.sound) { unlockAudio(); playCoo(); playLoveChime(); }
+            if (tk.talk) showQuipRef.current(LOVE_LINES[Math.floor(Math.random() * LOVE_LINES.length)], 3400);
+          }
+        }
+        pet.x = e.clientX; pet.y = e.clientY; pet.at = now;
         if (drag) { const dx = e.clientX - drag.x; drag.x = e.clientX; dragYaw += dx * 0.012; dragVel = dx * 0.012 / Math.max(0.016, (performance.now() - drag.t) / 1000); drag.t = performance.now(); if (Math.abs(e.clientX - drag.x0) > 6) drag.moved = true; }
       };
       window.addEventListener('pointermove', onMove, { passive: true });
@@ -264,9 +339,15 @@ export default function Duck3D({ mood = 'idle', size = 220, onTap, className, ta
       let tapIdx = 0; let taps: number[] = []; let blush = 0; let squash = 0;
       let drag: { x: number; x0: number; t: number; moved: boolean } | null = null;
       let dragYaw = 0; let dragVel = 0;
+      const pet = { x: 0, y: 0, at: 0, dist: 0, turns: 0, dir: 0, last: -Infinity };
+      let loveUntil = 0; let lastTapAt = -Infinity;
+      // Paseo (solo con roam): desplazamiento en px respecto a su lugar. Uno sí y uno no, regresa a casa.
+      const walk = { active: false, x: 0, y: 0, tx: 0, ty: 0, nextAt: performance.now() + 5000, stepT: 0, dir: 1 };
+      const stopWalk = (now: number) => { if (walk.active) { walk.active = false; walk.nextAt = now + 9000; } };
       const onDown = (e: PointerEvent) => {
         drag = { x: e.clientX, x0: e.clientX, t: performance.now(), moved: false };
-        try { renderer.domElement.setPointerCapture(e.pointerId); } catch { /* sin captura */ }
+        stopWalk(performance.now()); // que no se le escape al dedo
+        try { el.setPointerCapture(e.pointerId); } catch { /* sin captura */ }
       };
       const onUp = () => {
         if (!drag) return; // el toque empezó fuera del pato
@@ -275,11 +356,14 @@ export default function Duck3D({ mood = 'idle', size = 220, onTap, className, ta
         const now = performance.now();
         taps = taps.filter((x) => now - x < 3000); taps.push(now);
         squash = 1; blush = 1;
+        const double = now - lastTapAt < 320 && taps.length === 2; // más toques seguidos: se molesta o se marea
+        lastTapAt = now;
         const tk = talkRef.current;
-        if (tk.sound) { unlockAudio(); playQuack(); }
+        if (tk.sound) { unlockAudio(); if (double) playFlap(); else playQuack(); }
         const say = (lines: string[]) => { if (tk.talk) showQuipRef.current(lines[Math.floor(Math.random() * lines.length)], 3000); };
         if (act === 'dizzy') { start('dizzy', Math.max(actDur - actT, 1.2) + 0.8); say(STILL_DIZZY); } // sigue mareado, y más
         else if (taps.length >= 5) { start('dizzy', 3.4); taps = []; say(DIZZY_LINES); }   // lo picaron mucho: se marea
+        else if (double) start('spin', 0.85); // pirueta
         else if (taps.length >= 3) { start('shake', 0.9); say(ANNOYED_LINES); }              // ya va para allá
         else {
           start(TAPS[tapIdx % TAPS.length], TAPS[tapIdx % TAPS.length] === 'spin' ? 1.0 : 0.8); tapIdx++;
@@ -290,10 +374,12 @@ export default function Duck3D({ mood = 'idle', size = 220, onTap, className, ta
         }
         onTapRef.current?.();
       };
-      renderer.domElement.addEventListener('pointerdown', onDown);
+      el.addEventListener('pointerdown', onDown);
       window.addEventListener('pointerup', onUp);
-      renderer.domElement.style.touchAction = 'pan-y'; // arrastrar de lado gira, el scroll vertical sigue
-      renderer.domElement.style.cursor = 'grab';
+      const onCancel = () => { drag = null; }; // el dedo acabó haciendo scroll
+      window.addEventListener('pointercancel', onCancel);
+      el.style.touchAction = 'pan-y'; // arrastrar de lado gira, el scroll vertical sigue
+      el.style.cursor = 'grab';
 
       let visible = true;
       const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; });
@@ -309,14 +395,46 @@ export default function Duck3D({ mood = 'idle', size = 220, onTap, className, ta
         const t = now / 1000;
         const m = moodRef.current;
         const since = (now - kick.current) / 1000;
-        if (m !== lastMood) { if (m === 'celebrate' || m === 'money') { burst(); start('flap', 1.6); } lastMood = m; }
+        if (m !== lastMood) {
+          if (m === 'celebrate' || m === 'money') { burst(); start('flap', 1.6); }
+          if (m === 'love') { burstHearts(); if (talkRef.current.sound) playLoveChime(); }
+          lastMood = m;
+        }
+        const inLove = m === 'love' || now < loveUntil;
 
         // Acción en curso (0..1)
         if (act !== 'none') { actT += dt; if (actT >= actDur) act = 'none'; }
         const k = act !== 'none' ? actT / actDur : 0;
         const bell = Math.sin(k * Math.PI);
+        // Paseo por la pantalla. Sube y baja poco: no debe tapar los textos ni los botones de abajo.
+        if (!roamRef.current || m !== 'idle' || drag) stopWalk(now);
+        else {
+          const maxX = Math.max(0, Math.min(420, (window.innerWidth - size) * 0.42));
+          if (!walk.active && now > walk.nextAt && act === 'none' && !inLove) {
+            const away = Math.hypot(walk.x, walk.y) > 6;
+            const side = Math.random() < 0.5 ? -1 : 1;
+            walk.tx = away ? 0 : side * maxX * (0.6 + Math.random() * 0.4);
+            walk.ty = away ? 0 : Math.random() * 34 - 14;
+            walk.dir = walk.tx >= walk.x ? 1 : -1; walk.active = true; walk.stepT = 0;
+          }
+          if (walk.active) {
+            walk.tx = Math.max(-maxX, Math.min(maxX, walk.tx)); // por si giraron el celular
+            const dx = walk.tx - walk.x, dy = walk.ty - walk.y, dist = Math.hypot(dx, dy);
+            if (dist < 3) {
+              walk.active = false; walk.nextAt = now + 6000 + Math.random() * 5000; start('quack', 0.8);
+              if (talkRef.current.talk) showQuipRef.current(WALK_LINES[Math.floor(Math.random() * WALK_LINES.length)], 3000);
+            } else {
+              const step = Math.min(dist, 75 * dt); // 75 px/s
+              walk.x += (dx / dist) * step; walk.y += (dy / dist) * step;
+              el.style.transform = `translate3d(${walk.x.toFixed(1)}px, ${walk.y.toFixed(1)}px, 0)`;
+              walk.stepT += dt;
+              if (walk.stepT > 0.29) { walk.stepT = 0; if (talkRef.current.sound) playStep(); }
+            }
+          }
+        }
+        const walking = walk.active;
         // Ocurrencias propias cuando nadie lo toca
-        if (m === 'idle' && act === 'none' && now > nextIdle && !drag) {
+        if (m === 'idle' && act === 'none' && now > nextIdle && !drag && !walking && !inLove) {
           start(IDLE[Math.floor(Math.random() * IDLE.length)], 1.4); nextIdle = now + 4500 + Math.random() * 4000;
         }
 
@@ -332,13 +450,14 @@ export default function Duck3D({ mood = 'idle', size = 220, onTap, className, ta
         if (act === 'spin') { y += bell * 0.35; spin += actDir * k * Math.PI * 2; }
         if (act === 'shake') roll = Math.sin(actT * 40) * 0.12 * (1 - k);
         if (act === 'dizzy') { const fade = 1 - k * 0.6; roll = Math.sin(actT * 4.5) * 0.32 * fade; y += Math.abs(Math.sin(actT * 9)) * 0.05 * fade; spin += Math.sin(actT * 3) * 0.6 * fade; } // se tambalea
+        if (walking) { roll += Math.sin(t * 11) * 0.11; y += Math.abs(Math.sin(t * 11)) * 0.05; } // se bambolea al andar
         const up = y > 0.12;
         if (airborne && !up) { ringT = 0; } airborne = up;
         duck.position.y = reduce ? 0 : y;
 
         // Giro: arrastre con inercia que regresa solo + seguir al puntero
         if (!drag) { dragYaw += dragVel * dt; dragVel *= Math.exp(-4 * dt); dragYaw *= Math.exp(-2.2 * dt); }
-        const yaw = spring(S.yaw, look.x * 0.35 + dragYaw, 60, 9, dt);
+        const yaw = spring(S.yaw, (walking ? (walk.dir > 0 ? 0.35 : -1.45) : inLove ? -0.45 : look.x * 0.35) + dragYaw, 60, 9, dt);
         duck.rotation.y = -0.55 + spin + (reduce ? 0 : yaw);
         duck.rotation.z = roll;
         // Respirar
@@ -348,6 +467,7 @@ export default function Duck3D({ mood = 'idle', size = 220, onTap, className, ta
         let tx = -look.y * 0.18 + (m === 'waiting' ? 0.1 : 0), ty = look.x * 0.25, tz = 0;
         if (m === 'proud') { tx = 0.28; ty = Math.sin(t * 0.9) * 0.18; } // barbilla arriba, mira por encima del hombro
         if (m === 'waiting') tz = Math.sin(t * 1.6) * 0.28;
+        if (inLove) { tz += Math.sin(t * 2.1) * 0.22; tx += 0.08 + Math.sin(t * 1.4) * 0.05; blush = Math.max(blush, 0.85); } // suspira
         if (act === 'look') { ty = Math.sin(k * Math.PI * 2) * 0.7; tx = 0.05; }
         if (act === 'preen') { tx = -0.55 * bell; ty = -0.9 * bell; }
         if (act === 'quack') tx += bell * 0.25;
@@ -370,6 +490,11 @@ export default function Duck3D({ mood = 'idle', size = 220, onTap, className, ta
         // Patitas: chapotean al esperar o en el aire
         const paddle = m === 'waiting' ? Math.sin(t * 9) : up ? Math.sin(t * 16) : 0;
         feet[0].rotation.z = paddle * 0.4; feet[1].rotation.z = -paddle * 0.4;
+        feet.forEach((f, i) => { // al caminar, una y luego la otra
+          const s = walking ? Math.sin(t * 11) * (i ? -1 : 1) : 0;
+          if (walking) f.rotation.z = s * 0.55;
+          f.position.y = -0.95 + Math.max(0, s) * 0.09;
+        });
 
         // Ojos: parpadeo, ojos felices, y las pupilas te siguen
         const blinking = now > nextBlink && now < nextBlink + 120;
@@ -378,9 +503,15 @@ export default function Duck3D({ mood = 'idle', size = 220, onTap, className, ta
         const money = m === 'money';
         const dizzy = act === 'dizzy';
         spirals.forEach((d, i) => { d.visible = dizzy && !money; d.rotation.x = (i ? -1 : 1) * actT * 8; });
-        eyes.forEach((e) => { e.visible = !money && !dizzy; e.scale.y = blinking ? 0.15 : happyEyes ? 0.45 : m === 'proud' ? 0.55 : 1; });
+        eyes.forEach((e) => { e.visible = !money && !dizzy && !inLove; e.scale.y = blinking ? 0.15 : happyEyes ? 0.45 : m === 'proud' ? 0.55 : 1; });
         dollars.forEach((d) => { d.visible = money; const pulse = 1 + Math.sin(t * 10) * 0.12; d.scale.set(pulse, pulse, pulse); });
-        hat.visible = monocle.visible = m === 'proud';
+        heartEyes.forEach((d) => { d.visible = inLove && !money && !dizzy; d.scale.setScalar(0.5 * (1 + Math.sin(t * 7.5) * 0.14)); });
+        brows.forEach((b, i) => {
+          b.visible = !money && !dizzy && m !== 'proud'; // con sombrero y monóculo no caben
+          b.position.y = eyes[i].position.y + (inLove || happyEyes ? 0.25 : m === 'waiting' ? 0.19 : 0.22);
+          b.rotation.z = inLove ? 0.15 : m === 'waiting' ? -0.18 : 0;
+        });
+        hat.visible = m === 'proud'; monocle.visible = m === 'proud' && !inLove;
         if (m === 'proud') { hat.rotation.z = 0.18 + Math.sin(t * 0.9) * 0.03; bow.scale.setScalar(1.3); } else bow.scale.setScalar(1);
         const px = spring(S.px, act === 'dizzy' ? Math.cos(actT * 9) * 0.03 : -look.y * 0.03, 120, 14, dt);
         const pz = spring(S.py, act === 'dizzy' ? Math.sin(actT * 9) * 0.03 : look.x * 0.035, 120, 14, dt);
@@ -409,6 +540,18 @@ export default function Duck3D({ mood = 'idle', size = 220, onTap, className, ta
           if (r >= 1) { ringT = -1; ringMat.opacity = 0; }
         }
 
+        if (heartsLive) {
+          heartsLive = false;
+          hearts.forEach((h) => {
+            if (!h.m.visible) return;
+            h.life -= dt * 0.42;
+            if (h.life <= 0) { h.m.visible = false; return; }
+            heartsLive = true;
+            h.m.position.x += (h.vx + Math.sin(t * 4 + h.phase) * 0.25) * dt; h.m.position.y += h.vy * dt;
+            h.m.rotation.y = Math.sin(t * 2.2 + h.phase) * 0.7; h.m.scale.setScalar(h.size * h.life);
+          });
+        }
+
         if (coinsLive) {
           let alive = 0;
           coins.forEach((c) => {
@@ -427,16 +570,17 @@ export default function Duck3D({ mood = 'idle', size = 220, onTap, className, ta
         cancelAnimationFrame(raf); io.disconnect();
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', onUp);
-        renderer.domElement.removeEventListener('pointerdown', onDown);
+        window.removeEventListener('pointercancel', onCancel);
+        el.removeEventListener('pointerdown', onDown);
         renderer.dispose(); renderer.domElement.remove();
       };
-    }).catch(() => { /* sin CDN: se queda el logo plano */ });
+    }).catch(() => { /* no cargó: se queda el logo plano */ });
 
     return () => { disposed = true; cleanup(); };
   }, [size]);
 
   return (
-    <div className={className} ref={host} style={{ width: size, height: size, position: 'relative', margin: '0 auto', cursor: 'pointer' }}
+    <div className={className} ref={host} style={{ width: size, height: size, position: 'relative', margin: '0 auto', cursor: 'pointer', userSelect: 'none', WebkitUserSelect: 'none', zIndex: roam ? 20 : undefined }}
       role="img" aria-label="Pato de QuackPay">
       {quip && <div key={quip.key} className="duck-quip" aria-live="polite">{quip.text}</div>}
       {!ready && <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}><DuckMark size={Math.round(size * 0.45)} bg={false} /></div>}

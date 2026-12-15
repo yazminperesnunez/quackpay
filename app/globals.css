@@ -473,3 +473,5 @@ main.panel { max-width: 1180px; padding-left: 20px; padding-right: 20px; }
 .save-sheet { background: #fff; color: #141E46; border-radius: 20px; padding: 16px; max-width: 360px; width: 100%; text-align: center; }
 .save-sheet img { width: 100%; max-width: 300px; display: block; margin: 0 auto; border-radius: 12px; -webkit-touch-callout: default; user-select: auto; }
 .qr, .qr-tile img { -webkit-touch-callout: default; }
+/* El pato pasea y sus corazones pueden salirse del borde: que no aparezca scroll horizontal */
+html, body { overflow-x: clip; }

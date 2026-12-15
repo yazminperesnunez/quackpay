@@ -2,27 +2,25 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import Duck3D, { DUCK_JOKES, type DuckMood } from '@/components/Duck3D';
+import Duck3D, { type DuckMood } from '@/components/Duck3D';
 import Icon from '@/components/Icon';
 import RecentTables from '@/components/RecentTables';
 import { useHost } from '@/lib/host-client';
 
-const LINES = ['Aquí nadie se hace pato.', ...DUCK_JOKES];
-
 export default function Home() {
   const [mood, setMood] = useState<DuckMood>('idle');
-  const [line, setLine] = useState(0);
+  const [line, setLine] = useState('Aquí nadie se hace pato.');
   const host = useHost();
   const tap = () => {
-    setMood('happy'); setLine((l) => (l + 1) % LINES.length);
+    setMood('happy');
     setTimeout(() => setMood('idle'), 900);
   };
 
   return (
     <main>
       <section className="center rise" style={{ paddingTop: 8 }}>
-        <Duck3D mood={mood} size={210} onTap={tap} talk={false} />
-        <div className="speech" style={{ marginTop: -6 }} aria-live="polite">{LINES[line]}</div>
+        <Duck3D mood={mood} size={210} roam onTap={tap} onSay={setLine} />
+        <div className="speech" style={{ marginTop: -6 }} aria-live="polite">{line}</div>
         {host?.kind === 'restaurant' ? (
           <>
             <h1 style={{ fontSize: '2.1rem', margin: '18px 0 6px' }}>Cobra cada mesa.<br />Sin terminal.</h1>

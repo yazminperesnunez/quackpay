@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { formatCents, formatCentsShort, formatDuration } from '@/lib/money';
 import type { Participant, Bill } from '@/lib/types';
-import { DuckMark } from './Logo';
+import Duck3D from './Duck3D';
 
 /** Tarjeta final: personas, total, tiempo y botón para compartir (ideal para el video del demo). */
 export default function CompleteCard({ bill, participants, isAdmin }: { bill: Bill; participants: Participant[]; isAdmin: boolean }) {
@@ -30,7 +30,7 @@ export default function CompleteCard({ bill, participants, isAdmin }: { bill: Bi
 
   return (
     <div className="card center stack">
-      <DuckMark size={96} className="duck-pop" />
+      <Duck3D mood="love" size={150} />
       <h2>{bill.mode === 'restaurant' ? '¡Mesa pagada!' : '¡Cuenta saldada! Nadie se hizo pato'}</h2>
 
       <div className="summary">
