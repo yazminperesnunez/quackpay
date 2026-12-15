@@ -126,20 +126,6 @@ npm test         # división, CLABE, montos, lectura de ticket y firma de webhoo
 npm run typecheck
 ```
 
----
-
-## Guion del demo (2 minutos)
-
-1. **El problema (20 s):** "¿Quién ha pagado la cuenta y luego tuvo que andar cobrando por WhatsApp? Casi la mitad de los millennials prefiere pagar todo antes que cobrar."
-2. **Foto (20 s):** pagas, le tomas foto al ticket y los platillos aparecen solos.
-3. **La mesa (30 s):** dos compañeros escanean el QR desde su celular y tocan lo que pidieron. Todos ven en vivo quién marcó qué.
-4. **Cobro (30 s):** cierras la cuenta. Un compañero pone su celular, le llega el cobro CoDi a su app del banco, lo aprueba (**$0.01 real**) y la barra se llena sola.
-5. **Cierre (20 s):** "CoDi tiene millones de usuarios pero casi nadie lo usa: le faltaba un momento cotidiano. Nosotros se lo damos. Y el mismo motor sirve para renta, tandas y préstamos entre familia."
-
-**Tip:** ten un cobro ya creado en otra pestaña por si el internet del lugar falla.
-
----
-
 ## Siguientes pasos (fuera del MVP)
 - Token por participante, para que nadie pague o marque "a nombre de otro".
 - Cola para webhooks (BullMQ, Inngest o QStash) y conciliación programada (`reconcile` del skill de pey).
