@@ -35,6 +35,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </div>
         </header>
         {children}
+        {/* Vercel Web Analytics: visitas anónimas, sin cookies (permitido por la CSP: script-src 'self') */}
+        <script defer src="/_vercel/insights/script.js" />
       </body>
     </html>
   );
